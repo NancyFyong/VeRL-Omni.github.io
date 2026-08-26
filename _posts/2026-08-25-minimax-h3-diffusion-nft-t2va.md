@@ -179,7 +179,13 @@ actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
 
 ### 4.4 视频对比：Base Model vs. DiffusionNFT
 
-固定 prompt，同一 seed，对比 base model 与 DiffusionNFT 微调后的音视频输出。点击视频可播放（浏览器需支持 GitHub 用户附件跨域）。
+reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成结果本身。我们从测试集中挑选四条 prompt，在**相同 seed、相同推理配置**下，分别用 MiniMax-H3 base model 与 DiffusionNFT 微调后的模型生成音视频输出。观察维度集中在三点：
+
+- **motion consistency（运动一致性）**：物体轨迹是否连贯，是否存在抖动或断裂；
+- **audio-visual alignment（音画对齐）**：音效发生时机与画面动作是否同步；
+- **视觉细节稳定性**：材质、光照、边缘在整段时长内是否保持连贯。
+
+左列为 base model，右列为 DiffusionNFT 微调后的模型；prompt 列保留原始英文，未经改写。
 
 <table class="video-compare">
   <thead>
