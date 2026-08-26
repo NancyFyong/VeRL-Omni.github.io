@@ -1,0 +1,43 @@
+# Site
+title: VeRL-Omni Blog
+description: >-
+  Notes, releases and engineering deep-dives from the VeRL-Omni project —
+  a unified RLHF/RLVR framework for multimodal and diffusion models.
+url: ""
+baseurl: ""
+
+# Author / social
+author:
+  name: VeRL-Omni Team
+  url: https://github.com/verl-project
+
+# Build
+markdown: kramdown
+highlighter: rouge
+permalink: /:year/:month/:day/:title/
+
+# Collections
+paginate: 10
+paginate_path: "/page:num/"
+
+# Plugins
+plugins:
+  - jekyll-feed
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+# Defaults
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+
+# Exclusions
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+  - node_modules
+  - README.md
