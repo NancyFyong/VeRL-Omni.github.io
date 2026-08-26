@@ -195,11 +195,11 @@ actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
       <td align="center">1</td>
       <td>stickman monigote shooting a energy sphere from his hands</td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/fc460b8f-3e49-4a23-9a60-a04f45df2190"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/01-stickman-energy-sphere-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/5fb70550-6c1e-428d-bd0c-dad21154745e"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/01-stickman-energy-sphere-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
@@ -207,11 +207,11 @@ actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
       <td align="center">2</td>
       <td>a husky dog with sunglasses riding on santas sled</td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/e424acf9-6d40-4485-bb8b-c0daed244fc6"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/02-husky-santa-sled-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/d311b43c-0b49-4679-8e30-26711e91fd86"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/02-husky-santa-sled-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
@@ -219,11 +219,11 @@ actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
       <td align="center">3</td>
       <td>minimalist polygonal human skull in green flames with strong movement, uhd</td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/95b260fe-cda3-4f4b-8e9a-5a670a5cf5e2"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/03-skull-green-flames-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/15c823c7-4a8c-460e-8af9-9e9f720d07e8"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/03-skull-green-flames-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
@@ -231,11 +231,11 @@ actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
       <td align="center">4</td>
       <td>17th century sailing ship making a path through the waves during a storm</td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/7730a885-e6a6-4753-9722-ebaf13bb0c45"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/04-ship-storm-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="https://github.com/user-attachments/assets/a2d40943-71d1-4cef-abd7-ae7a31c456ad"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/04-ship-storm-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
