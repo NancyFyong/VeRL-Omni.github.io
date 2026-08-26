@@ -177,7 +177,72 @@ actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
 
 ![各阶段耗时]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/time-consumption.png' | relative_url }})
 
-### 4.4 讨论：强 base model 更容易出现 reward hacking
+### 4.4 视频对比：Base Model vs. DiffusionNFT
+
+固定 prompt，同一 seed，对比 base model 与 DiffusionNFT 微调后的音视频输出。点击视频可播放（浏览器需支持 GitHub 用户附件跨域）。
+
+<table class="video-compare">
+  <thead>
+    <tr>
+      <th align="center" width="60">ID</th>
+      <th>Prompt</th>
+      <th align="center" width="300">MiniMax H3 (base)</th>
+      <th align="center" width="300">MiniMax H3 + DiffusionNFT</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">1</td>
+      <td>stickman monigote shooting a energy sphere from his hands</td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/fc460b8f-3e49-4a23-9a60-a04f45df2190"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/5fb70550-6c1e-428d-bd0c-dad21154745e"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">2</td>
+      <td>a husky dog with sunglasses riding on santas sled</td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/e424acf9-6d40-4485-bb8b-c0daed244fc6"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/d311b43c-0b49-4679-8e30-26711e91fd86"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">3</td>
+      <td>minimalist polygonal human skull in green flames with strong movement, uhd</td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/95b260fe-cda3-4f4b-8e9a-5a670a5cf5e2"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/15c823c7-4a8c-460e-8af9-9e9f720d07e8"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">4</td>
+      <td>17th century sailing ship making a path through the waves during a storm</td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/7730a885-e6a6-4753-9722-ebaf13bb0c45"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+      <td align="center">
+        <video src="https://github.com/user-attachments/assets/a2d40943-71d1-4cef-abd7-ae7a31c456ad"
+               width="280" controls playsinline preload="metadata"></video>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+### 4.5 讨论：强 base model 更容易出现 reward hacking
 
 本次实验中一个值得关注的观察是：**MiniMax-H3 本身非常适合作为后训练的 base model。** 它的音视频联合生成能力已经足够强，初始 rollout 质量并不会完全不可用；同时模型对 LoRA 更新也较为敏感，短步数训练即可观察到 reward 与生成分布的变化。这两点对 RL 都至关重要——base model 过弱时，reward 大部分时间只在惩罚无效样本；base model 更新不敏感时，训练更新又难以传导至下一轮 rollout。
 

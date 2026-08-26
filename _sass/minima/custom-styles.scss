@@ -141,3 +141,50 @@ img {
     color: #cfe0ff;
   }
 }
+
+// 视频对比表格
+.video-compare {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.6em 0;
+  font-size: 0.9em;
+
+  th, td {
+    border: 1px solid rgba(128,128,128,0.25);
+    padding: 10px 12px;
+    vertical-align: middle;
+  }
+
+  th {
+    background: rgba(74,108,247,0.08);
+    font-weight: 600;
+  }
+
+  td:nth-child(2) {
+    // prompt 列稍窄且允许换行
+    max-width: 260px;
+    line-height: 1.5;
+    color: inherit;
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  video {
+    display: block;
+    width: 100%;
+    max-width: 280px;
+    margin: 0 auto;
+    border-radius: 6px;
+    background: #000;
+  }
+}
+
+// 移动端：让表格可以横向滚动，避免视频被压缩得过小
+@media (max-width: 720px) {
+  .video-compare {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+
+    td, th { white-space: normal; }
+  }
+}
