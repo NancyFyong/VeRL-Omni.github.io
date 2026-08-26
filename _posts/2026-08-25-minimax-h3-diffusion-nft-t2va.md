@@ -37,13 +37,13 @@ H3 的 DiT 主干还有几处与通用约定不同的设计：CFG-Free（推理�
 
 MiniMax-H3 的生成与 RL 训练链路概览：
 
-![MiniMax-H3 生成链路](/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-generation.png)
+![MiniMax-H3 生成链路]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-generation.png' | relative_url }})
 
 ### 1.2 DiffusionNFT：将最终结果转化为偏好更新
 
 DiffusionNFT（Diffusion Noise-Free Training）是一种在 diffusion / flow-matching 模型上引入 RL 信号的算法。**其核心思想是：rollout 端不保存完整的反向去噪轨迹，只保存最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 `reward_prob`，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
 
-![DiffusionNFT 训练闭环](/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-diffusionnft.png)
+![DiffusionNFT 训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-diffusionnft.png' | relative_url }})
 
 第一阶段优先接入 DiffusionNFT，是因为 H3 上线时最需要验证三件基础事实：
 
@@ -159,23 +159,23 @@ actor_rollout_ref.model.target_modules="['to_q','to_k','to_v','to_out.0','ff.net
 
 训练端 reward 曲线（critic/rewards/mean 从约 0.27 稳步上升至 0.4 以上）：
 
-![Train reward 曲线](/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/train-reward.png)
+![Train reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/train-reward.png' | relative_url }})
 
 actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
 
-![Actor 训练动态](/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/actor-training-dynamics.png)
+![Actor 训练动态]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/actor-training-dynamics.png' | relative_url }})
 
 ### 4.2 Eval Reward
 
 验证集上的子 reward（CLAP、ImageBind 及 combined 均随训练稳步上升）：
 
-![Eval reward 曲线](/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/eval-reward.png)
+![Eval reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/eval-reward.png' | relative_url }})
 
 ### 4.3 Time Consumption
 
 各阶段耗时（rollout / reward / actor update / checkpoint）：
 
-![各阶段耗时](/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/time-consumption.png)
+![各阶段耗时]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/time-consumption.png' | relative_url }})
 
 ### 4.4 讨论：强 base model 更容易出现 reward hacking
 

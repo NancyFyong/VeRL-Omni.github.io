@@ -1,38 +1,45 @@
-# Site
 title: VeRL-Omni Blog
-description: >-
-  Notes, releases and engineering deep-dives from the VeRL-Omni project —
-  a unified RLHF/RLVR framework for multimodal and diffusion models.
-url: ""
-baseurl: ""
-
-# Author / social
 author:
-  name: VeRL-Omni Team
-  url: https://github.com/verl-project
+  name: © 2026. VeRL-Omni Team. All rights reserved.
+url: https://nancyfyong.github.io
+baseurl: /VeRL-Omni.github.io
+
+description: >
+  VeRL-Omni is a unified RLHF / RLVR framework for multimodal, diffusion and
+  omni models — this blog collects releases, deep-dives and engineering notes.
 
 # Build
-markdown: kramdown
-highlighter: rouge
-permalink: /:year/:month/:day/:title/
+future: true
+remote_theme: jekyll/minima@5ce4006d175e6e5278bb63a0aad1a85e3bf2370b
 
-# Collections
-paginate: 10
-paginate_path: "/page:num/"
-
-# Plugins
 plugins:
   - jekyll-feed
   - jekyll-seo-tag
+  - jekyll-gfm-admonitions
+  - jekyll-redirect-from
   - jekyll-sitemap
 
-# Defaults
-defaults:
-  - scope:
-      path: ""
-      type: posts
-    values:
-      layout: post
+# Theme-specific
+minima:
+  skin: auto
+  social_links:
+    - title: VeRL-Omni on GitHub
+      icon: github
+      url: "https://github.com/verl-project/verl-omni"
+    - title: vLLM-Omni on GitHub
+      icon: github
+      url: "https://github.com/verl-project/vllm-omni"
+
+# Only show these top-level pages in the header
+header_pages:
+  - index.md
+
+# Show post summaries on the home page
+show_excerpts: true
+
+# Permalinks
+paginate: 10
+paginate_path: "/page:num/"
 
 # Exclusions
 exclude:
