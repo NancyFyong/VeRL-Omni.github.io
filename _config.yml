@@ -37,10 +37,6 @@ header_pages:
 # Show post summaries on the home page
 show_excerpts: true
 
-# Permalinks
-paginate: 10
-paginate_path: "/page:num/"
-
 # Exclusions
 exclude:
   - Gemfile
