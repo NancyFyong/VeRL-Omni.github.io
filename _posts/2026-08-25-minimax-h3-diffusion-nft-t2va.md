@@ -41,7 +41,7 @@ MiniMax-H3 的生成与 RL 训练链路概览：
 
 ### 1.2 DiffusionNFT：将最终结果转化为偏好更新
 
-DiffusionNFT（Diffusion Noise-Free Training）是一种在 diffusion / flow-matching 模型上引入 RL 信号的算法。**其核心思想是：rollout 端不保存完整的反向去噪轨迹，只保存最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 `reward_prob`，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
+DiffusionNFT 的论文全称是 **DiffusionNFT: Online Diffusion Reinforcement with Forward Process**。它是一种面向 diffusion / flow-matching 模型的在线 RL 方法，不在反向采样链上估计 policy gradient，而是把 reward 信号折入前向扩散过程中的监督式 flow-matching 目标。**rollout 端只保留最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 `reward_prob`，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
 
 ![DiffusionNFT 训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-diffusionnft.png' | relative_url }})
 
@@ -51,7 +51,9 @@ DiffusionNFT（Diffusion Noise-Free Training）是一种在 diffusion / flow-mat
 - CLAP / ImageBind reward 是否真的接收到完整音视频；
 - actor 更新后的 LoRA 是否真的同步回下一轮 rollout。
 
-DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链路更短，这三件事因此可以被逐一验证清楚。
+DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链路更短，这三件事因此可以被逐一验证清楚。随着 FL2VA 接入，T2VA 和 FL2VA 已共享 rollout、reward、actor 和 LoRA 同步的主干；二者的差异集中在条件帧输入与训练 loss 的掩码范围。
+
+> 图示设计：如果需要将 H3 生成链路、T2VA / FL2VA 条件分支与 DiffusionNFT 训练闭环整合为一张图，可直接使用这份[统一流程图绘制 Prompt]({{ '/prompts/minimax-h3-diffusionnft-unified-pipeline/' | relative_url }})。
 
 ## 二、训练实验设计
 
@@ -61,9 +63,39 @@ DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链�
 
 数据使用 DanceGRPO 整理过的 [VidProM](https://huggingface.co/datasets/BestWishYsh/ConsisID-preview-Data) prompt 集。准备流程较为简单：将每条 prompt 转为 parquet 格式，rollout 端对同一条 prompt 采样多条音视频，形成组内对比。
 
-**FL2VA（文字 + 首帧图像 → 音视频）** 的数据路径也一并保留，供后续实验使用。该路径复用 DanceGRPO 的 ConsisID prompt，用固定 seed 生成 FLUX.1-dev 首帧，再按固定规则切分训练与测试集。此处关心的不是数据处理本身，而是**可复现性**——prompt、首帧、样本 index 一一对应，训练中断后能够无缝续跑。
+### 2.2 FL2VA：首/尾帧条件下的音视频训练
 
-### 2.2 Reward 设计
+T2VA 只约束文本、音频和视频的语义关系；在广告制作、角色一致性和镜头延续等场景里，模型还需要服从给定关键帧。VeRL-Omni 已支持 **FL2VA（first/last-frame conditioned text-image-to-audio-video）**：输入文本与一张或两张关键帧图像，输出带同步音轨的视频。
+
+FL2VA rollout 使用 vLLM-Omni 的官方首/尾帧协议：`frame_indices='[0]'` 表示首帧条件，`'[-1]'` 表示尾帧条件，`'[0,-1]'` 表示同时给定首尾帧。**条件图像的 latent rows 固定，DiffusionNFT 前向过程目标只施加于生成的视频与音频 rows。** 这一区分保证模型学习的是中间运动与音轨，而不是改写输入关键帧。
+
+我们同时保留了一套可复现的数据路径。DanceGRPO 发布的 ConsisID prompt 列表包含 27,815 条英文视频描述；`gen_flux_images.py` 以 `seed + index` 为每条 prompt 生成 FLUX.1-dev 参考图，`build_fl2va_jsonl.py` 将同 index 的 prompt 和图像配对、按 seed 42 固定切分，最后由 `prepare_data.py` 转换为 parquet。中断后重跑会跳过已有图像，因此不会改变样本对应关系。
+
+```Bash
+# 1. 为每条 prompt 生成固定的 FLUX.1-dev 首帧
+ torchrun --nproc_per_node=8 examples/diffusionnft_trainer/minimax_h3/gen_flux_images.py \
+  --prompt_file dancegrpo_consist-id.txt \
+  --model_path /path/to/FLUX.1-dev \
+  --output_dir data/flux_images \
+  --height 400 --width 640
+
+# 2. 按固定 seed 划分 train / test JSONL
+python3 examples/diffusionnft_trainer/minimax_h3/build_fl2va_jsonl.py \
+  --prompt_file dancegrpo_consist-id.txt \
+  --image_dir data/flux_images/images \
+  --output_dir data/flux_images \
+  --test_size 128 --seed 42
+
+# 3. 转换为 FL2VA parquet；first / last / first_last 三种模式可选
+python3 examples/diffusionnft_trainer/minimax_h3/prepare_data.py \
+  --input_dir data/flux_images \
+  --output_dir data/h3_fl2va \
+  --frame_mode first
+```
+
+默认参考数据使用 FLUX.1-dev 在 400x640、30 steps、guidance 3.5 下生成首帧；seed-42 划分后得到 27,687 条训练样本与 128 条测试样本。rollout pipeline 会用 LANCZOS 将条件图缩放到采样尺寸，因此 288x464 的训练分辨率可直接复用这批约 1:1.61 宽高比的图像。
+
+### 2.3 Reward 设计
 
 Reward 目前只包含两项，对 H3 而言缺一不可：
 
@@ -72,7 +104,7 @@ Reward 目前只包含两项，对 H3 而言缺一不可：
 
 只使用其中之一都会导致训练偏向：只看音频，画面会失去约束；只看画面，音频只是顺带生成。**两项联合使用，才能同时约束"音"与"画"两个模态。** 这两项显然不能覆盖生成质量的全部维度，第 4 节讨论 reward hacking 时会回到这个话题。
 
-### 2.3 接入踩坑：能跑起来不等于跑对了
+### 2.4 接入踩坑：能跑起来不等于跑对了
 
 接入 H3 的过程中，最危险的错误不是导致 crash 的错误，**而是"能跑起来但跑错了"的错误**——loss 有数值、曲线在动，但梯度方向反向，或者更新的权重根本没有生效。我们在以下环节逐一做了排查：
 
@@ -126,7 +158,22 @@ bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_t2va_lora.sh
 
 `MODEL_PATH` 指向本地 MiniMax-H3 根目录，其中需包含 rollout 使用的 `FL2VA/` 和训练使用的 `transformer/`。默认训练配置为 256x384、121 frames；validation 使用 512x768、121 frames、40 steps。`ROLLOUT_N` 默认为 16，用于对同一条 prompt 采集多条结果，构造组内 reward 差异。
 
-### 3.3 关键配置
+### 3.3 FL2VA 启动与约束
+
+FL2VA 使用独立的 image-conditioned rollout adapter 和 agent loop，不能把 T2VA 脚本直接替换数据目录后运行。`FRAME_INDICES` 必须与数据转换时的 `frame_mode` 对应：首帧数据使用 `'[0]'`，尾帧数据使用 `'[-1]'`，首尾帧数据使用 `'[0,-1]'`。
+
+```Bash
+MODEL_PATH=/path/to/MiniMax-H3 \
+DATA_DIR=/path/to/h3_fl2va \
+FRAME_INDICES='[0]' \
+bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
+```
+
+FL2VA 训练采样使用 288x448，验证使用 576x928；采样边长必须是 32 的倍数，否则 H3 pipeline 会静默向下取整。vLLM-Omni 的视频时长约束为 4–15 秒、24 FPS，launcher 的 `NUM_FRAMES=96` 会被对齐到合法的 `17n+5` 边界。训练 rollout 默认 10 个 diffusion steps，validation 使用 40 个；2–4 steps 仅适合验证数据与接口契约，不能作为训练质量判断。
+
+与 T2VA 一样，FL2VA 使用 rank-64 LoRA、CLAP + ImageBind audio-video 多 reward；验证时除了查看 reward，还需检查首帧身份是否保持、prompt 场景是否成立，以及 107 帧内的时间一致性。
+
+### 3.4 关键配置
 
 有两处配置值得展开说明。第一处，rollout 端需要将 NFT 训练所需的状态一并返回：
 
@@ -260,9 +307,10 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
 
 回到开头的问题：给 H3 这样的联合音视频模型做 RL 后训练，最难的是确认每一环都跑对了。本次工作事实上回答了三个问题：
 
-1. **RL 训练信号从哪里来？** DiffusionNFT 将联合音视频生成的偏好优化，化简为"最终 clean latent + reward_prob"的前向约束问题，避免在 rollout 端复现整条去噪轨迹。
-2. **接入时哪些错误最危险？** 不是 crash，而是不 crash 的静默错误——timestep 约定反向、LoRA 注册成功却命中 0 层、audio 在链路中段悄悄丢失。
-3. **如何确认训练方向正确？** train / eval reward 之外，将 CLAP、ImageBind 子 reward 拆开单独观察，配合固定样本对比，警惕 reward hacking。
+1. **RL 训练信号从哪里来？** DiffusionNFT（*Online Diffusion Reinforcement with Forward Process*）将联合音视频生成的偏好优化，转化为基于最终 clean latent 与 `reward_prob` 的前向过程约束，避免在 rollout 端复现整条去噪轨迹。
+2. **FL2VA 如何纳入同一套训练主干？** 通过首/尾帧条件协议固定 condition rows，只对生成的视频与音频 rows 计算 DiffusionNFT 目标；T2VA 和 FL2VA 因而可共享 reward、actor 与 LoRA 同步基础设施。
+3. **接入时哪些错误最危险？** 不是 crash，而是不 crash 的静默错误——timestep 约定反向、LoRA 注册成功却命中 0 层、audio 在链路中段悄悄丢失。
+4. **如何确认训练方向正确？** train / eval reward 之外，将 CLAP、ImageBind 子 reward 拆开单独观察，配合固定样本对比，警惕 reward hacking。
 
 **对强 base model 而言，RL 后训练的第一步不是"提升了多少"，而是"每一步都可信"。** 链路可信之后，垂类场景的收益只是时间问题。
 
@@ -270,9 +318,12 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
 
 ## 参考入口
 
+- [DiffusionNFT 论文：*Online Diffusion Reinforcement with Forward Process*](https://arxiv.org/abs/2509.16117)
 - [PR #383：MiniMax H3 DiffusionNFT T2VA training](https://github.com/verl-project/verl-omni/pull/383)
+- [PR #401：MiniMax H3 FL2VA DiffusionNFT](https://github.com/verl-project/verl-omni/pull/401)
 - [MiniMax-H3 T2VA/FL2VA recipe](https://github.com/verl-project/verl-omni/blob/main/examples/diffusionnft_trainer/minimax_h3/README.md)
 - [H3 T2VA launch script](https://github.com/verl-project/verl-omni/blob/main/examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_t2va_lora.sh)
+- [H3 FL2VA launch script](https://github.com/verl-project/verl-omni/blob/main/examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh)
 - [MiniMax-H3 Model](https://huggingface.co/MiniMaxAI/MiniMax-H3)
 
 > (Note: May contain AI-generated content)
