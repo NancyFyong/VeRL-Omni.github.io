@@ -38,15 +38,9 @@ MiniMax-H3 生成的不是单独的视频 tensor，而是一组同时包含 vide
 
 H3 的 DiT 主干还有几处与通用约定不同的设计：CFG-Free（推理不使用 negative prompt）、timestep 使用 data fraction（数据分数）而非通用 flow-matching 的 sigma、velocity 符号方向与通用约定相反。这些细节在接入训练框架时会成为隐藏的坑，后文会具体展开。
 
-MiniMax-H3 的生成与 RL 训练链路概览：
-
-![MiniMax-H3 生成链路]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/pipeline-generation.png' | relative_url }})
-
 ### 1.2 DiffusionNFT：将最终结果转化为偏好更新
 
 DiffusionNFT 的论文全称是 **DiffusionNFT: Online Diffusion Reinforcement with Forward Process**。它是一种面向 diffusion / flow-matching 模型的在线 RL 方法，不在反向采样链上估计 policy gradient，而是把 reward 信号折入前向扩散过程中的监督式 flow-matching 目标。**rollout 端只保留最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 `reward_prob`，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
-
-![DiffusionNFT 训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/pipeline-diffusionnft.png' | relative_url }})
 
 第一阶段优先接入 DiffusionNFT，是因为 H3 上线时最需要验证三件基础事实：
 
@@ -56,77 +50,132 @@ DiffusionNFT 的论文全称是 **DiffusionNFT: Online Diffusion Reinforcement w
 
 DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链路更短，这三件事因此可以被逐一验证清楚。随着 FL2VA 接入，T2VA 和 FL2VA 已共享 rollout、reward、actor 和 LoRA 同步的主干；二者的差异集中在条件帧输入与训练 loss 的掩码范围。
 
-> 图示设计：如果需要将 H3 生成链路、T2VA / FL2VA 条件分支与 DiffusionNFT 训练闭环整合为一张图，可直接使用这份[统一流程图绘制 Prompt]({{ '/prompts/minimax-h3-diffusionnft-unified-pipeline/' | relative_url }})。
+下图将两条任务路径放到同一张图中：上半部分是 T2VA / FL2VA 的条件输入与 H3 rollout，中间是音画 reward 与训练数据合同，下半部分是 DiffusionNFT 的前向过程优化及 old-policy 刷新。读图时需要区分两条数据流：**用于评分的解码视频/音频流向 CLAP 与 ImageBind；用于 actor 更新的 clean latents、timestep 与条件元数据流向 FSDP2。**
 
-## 二、训练实验设计
+![MiniMax-H3 联合音视频生成与 DiffusionNFT 在线训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/pipeline-generation.png' | relative_url }})
 
-### 2.1 任务与数据
+图中展示的是系统分层与主数据流。实现上有两项 recipe 语义需要以正文和启动脚本为准：当前 DiffusionNFT 默认使用**全局标准差 reward 归一化**；`default` 到 `old` 的更新使用 `delayed_linear_to_0_999`、每 2 个 optimizer steps 刷新一次，而不是无条件的硬拷贝。完整的校正项已写入下方实验配置和[统一流程图绘制 Prompt]({{ '/prompts/minimax-h3-diffusionnft-unified-pipeline/' | relative_url }})。
 
-首选任务是 **T2VA（text-to-audio-video）**：输入仅为一段文本 prompt，不提供首帧图像，也不使用 negative prompt（H3 是 CFG-Free 模型）。
+## 二、实验设计：先证明链路，再讨论收益
 
-数据使用 DanceGRPO 整理过的 [VidProM](https://huggingface.co/datasets/BestWishYsh/ConsisID-preview-Data) prompt 集。准备流程较为简单：将每条 prompt 转为 parquet 格式，rollout 端对同一条 prompt 采样多条音视频，形成组内对比。
+### 2.1 实验目标：验证什么，不验证什么
 
-### 2.2 FL2VA：首/尾帧条件下的音视频训练
+本文的实验不是一场追求 benchmark SOTA 的横向比较。第一阶段更基础，也更容易被忽略：**我们要确认 H3 的联合音视频数据、reward 信号和策略更新在同一条在线 RL 链路中没有发生静默错配。**
 
-T2VA 只约束文本、音频和视频的语义关系；在广告制作、角色一致性和镜头延续等场景里，模型还需要服从给定关键帧。VeRL-Omni 已支持 **FL2VA（first/last-frame conditioned text-image-to-audio-video）**：输入文本与一张或两张关键帧图像，输出带同步音轨的视频。
+因此，实验按四个问题组织：
 
-FL2VA rollout 使用 vLLM-Omni 的官方首/尾帧协议：`frame_indices='[0]'` 表示首帧条件，`'[-1]'` 表示尾帧条件，`'[0,-1]'` 表示同时给定首尾帧。**条件图像的 latent rows 固定，DiffusionNFT 前向过程目标只施加于生成的视频与音频 rows。** 这一区分保证模型学习的是中间运动与音轨，而不是改写输入关键帧。
+1. **联合输出是否完整？** rollout 返回的 video 和 audio 是否同时进入落盘、reward 和训练数据合同；
+2. **reward 是否真的约束音画？** CLAP 是否看到文本与音频，ImageBind 是否看到同一条样本的音频与视频；
+3. **更新是否传回采样策略？** actor 侧 LoRA 更新后，old rollout policy 是否按既定 schedule 刷新；
+4. **条件帧是否被正确处理？** FL2VA 中输入关键帧必须保持为条件，而不是被 DiffusionNFT 目标重新优化。
 
-我们同时保留了一套可复现的数据路径。DanceGRPO 发布的 ConsisID prompt 列表包含 27,815 条英文视频描述；`gen_flux_images.py` 以 `seed + index` 为每条 prompt 生成 FLUX.1-dev 参考图，`build_fl2va_jsonl.py` 将同 index 的 prompt 和图像配对、按 seed 42 固定切分，最后由 `prepare_data.py` 转换为 parquet。中断后重跑会跳过已有图像，因此不会改变样本对应关系。
+这也决定了结果的解读方式：reward 曲线、子 reward、固定样本视频和训练日志需要一起看。任何单一指标上升都不足以证明生成质量整体提升。
+
+### 2.2 两类任务：T2VA 与 FL2VA
+
+| 任务 | 模型输入 | 条件约束 | 训练中被优化的输出 |
+| --- | --- | --- | --- |
+| **T2VA**（text-to-audio-video） | 文本 prompt | 不使用首帧和 negative prompt；H3 为 CFG-Free | 全部生成的 video / audio rows |
+| **FL2VA**（first/last-frame conditioned text-image-to-audio-video） | 文本 prompt + 一张或两张关键帧 | 首帧 `[0]`、尾帧 `[-1]` 或首尾帧 `[0,-1]` | 生成的视频 rows 与 audio rows；条件帧 rows 固定 |
+
+T2VA 用于检查文本、运动和音画语义对齐。FL2VA 则进一步测试模型能否在关键帧约束下补全中间运动与音轨，适合角色一致性、镜头衔接和广告素材延展等任务。
+
+FL2VA rollout 使用 vLLM-Omni 的官方首/尾帧协议。**条件图像对应的 latent rows 保持固定，DiffusionNFT 前向过程目标仅施加在生成的视频与音频 rows。** 这一点直接决定模型是在学习补全，还是在错误地改写给定关键帧。
+
+### 2.3 数据构建：输入可复现，条件图可追溯
+
+T2VA 的数据合同是 prompt-only parquet。转换器读取 `train.txt` / `test.txt`（每行一个 prompt），或 `train.jsonl` / `test.jsonl`（字段名可为 `prompt`、`text` 或 `caption`），写出 `train.parquet` 与 `test.parquet`：
 
 ```Bash
-# 1. 为每条 prompt 生成固定的 FLUX.1-dev 首帧
- torchrun --nproc_per_node=8 examples/diffusionnft_trainer/minimax_h3/gen_flux_images.py \
+python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2va_data.py \
+  --input_dir /path/to/raw_prompts \
+  --output_dir /path/to/h3_t2va_data
+```
+
+FL2VA 使用 DanceGRPO 发布的 ConsisID prompt 列表构造条件图数据。该列表包含 27,815 条英文视频描述；每条 prompt 使用 `seed + index` 生成一张 FLUX.1-dev 参考图，再由同一 index 配对 prompt 和图像。这样做的目的不是给训练增加一层复杂性，而是保证样本中断恢复、训练测试划分和条件帧都可复现。
+
+```Bash
+# 1. 固定 seed 生成 FLUX.1-dev 首帧；已存在的图片会被跳过
+torchrun --nproc_per_node=8 examples/diffusionnft_trainer/minimax_h3/gen_flux_images.py \
   --prompt_file dancegrpo_consist-id.txt \
   --model_path /path/to/FLUX.1-dev \
   --output_dir data/flux_images \
   --height 400 --width 640
 
-# 2. 按固定 seed 划分 train / test JSONL
+# 2. 按 seed 42 配对图像并划分 train / test JSONL
 python3 examples/diffusionnft_trainer/minimax_h3/build_fl2va_jsonl.py \
   --prompt_file dancegrpo_consist-id.txt \
   --image_dir data/flux_images/images \
   --output_dir data/flux_images \
   --test_size 128 --seed 42
 
-# 3. 转换为 FL2VA parquet；first / last / first_last 三种模式可选
-python3 examples/diffusionnft_trainer/minimax_h3/prepare_data.py \
+# 3. 写出带条件图像 bytes 的 parquet
+python3 examples/diffusionnft_trainer/minimax_h3/prepare_fl2va_data.py \
   --input_dir data/flux_images \
   --output_dir data/h3_fl2va \
   --frame_mode first
 ```
 
-默认参考数据使用 FLUX.1-dev 在 400x640、30 steps、guidance 3.5 下生成首帧；seed-42 划分后得到 27,687 条训练样本与 128 条测试样本。rollout pipeline 会用 LANCZOS 将条件图缩放到采样尺寸，因此当前 recipe 的 288x448 训练分辨率可直接复用这批约 1:1.61 宽高比的图像。
+参考数据使用 FLUX.1-dev 在 400x640、30 steps、guidance 3.5 下生成首帧；seed-42 划分后得到 27,687 条训练样本与 128 条测试样本。rollout pipeline 在运行时以 LANCZOS 将条件图缩放至采样尺寸，因此可直接复用这些条件图。
 
-### 2.3 Reward 设计
+### 2.4 Reward 与训练信号：为什么需要两项 reward
 
-Reward 目前只包含两项，对 H3 而言缺一不可：
+Reward 采用 `MultiVisualRewardManager` 的 weighted sum，由两项组成：
 
-- **CLAP**：评估文本与生成音频在语义上是否对齐，判断声音是否是 prompt 描述的声音；
-- **ImageBind audio-video**：评估生成的声音与画面是否匹配，判断这段声音是否属于这段画面。
+- **CLAP**：评估文本与生成音频的语义对齐，回答“声音是否是 prompt 描述的声音”；
+- **ImageBind audio-video**：评估音频与视频是否属于同一场景，回答“这段声音是否属于这段画面”。
 
-只使用其中之一都会导致训练偏向：只看音频，画面会失去约束；只看画面，音频只是顺带生成。**两项联合使用，才能同时约束"音"与"画"两个模态。** 这两项显然不能覆盖生成质量的全部维度，第 4 节讨论 reward hacking 时会回到这个话题。
+只用其中一项都会给模型留下明显的优化空隙：只看 CLAP，画面不受约束；只看 ImageBind，模型可能生成音画一致但与文本无关的内容。**两项联合使用并不等于完整评估生成质量，它只覆盖当前训练最需要守住的文本-音频与音频-视频关系。**
 
-### 2.4 接入踩坑：能跑起来不等于跑对了
+reward 在 DiffusionNFT 中会先被归一化并映射为 `reward_prob`。当前 VeRL-Omni 默认采用全局 reward 标准差归一化，而不是严格的单 prompt group normalization；图示和日志中应避免将两者混为一谈。
 
-接入 H3 的过程中，最危险的错误不是导致 crash 的错误，**而是"能跑起来但跑错了"的错误**——loss 有数值、曲线在动，但梯度方向反向，或者更新的权重根本没有生效。我们在以下环节逐一做了排查：
+### 2.5 可复现训练配置
 
-| 阶段                | 表面现象         | 实际问题                                          | 解决方法                                          |
-| ----------------- | ------------ | --------------------------------------------- | --------------------------------------------- |
-| 接训练 adapter       | loss 能算      | H3 timestep / velocity 和通用 flow-matching 约定相反 | 修成 `t = 1 - sigma`，统一 velocity 符号             |
-| 接 rollout adapter | 能生成音视频       | 训练端和 rollout 端权重布局不同                          | 捕获 clean latent，做 fused DiT 映射                |
-| 同步 LoRA           | adapter 注册成功 | vLLM fused QKV / MLP 没有真正命中                   | 自定义权重同步逻辑，映射 Q/K/V、out、FC 层                   |
-| 跑 TP=2            | 单卡路径正常       | FC1 LoRA 在 TP 切片下被跳过                          | 拆分 FC1 子 LoRA，让真实 TP 真正生效                     |
-| 接 prompt          | 文本能传入        | decode 再 tokenize 可能让 prompt 漂移               | 引入 H3 raw-text AgentLoop，错路径 fail closed      |
-| 接 audio reward    | 总 reward 有数  | audio 可能没进 CLAP / ImageBind                   | 修 joint output 拆包、`extra_fields`、mp4 AAC 音轨导出 |
+下表列出当前主分支 recipe 的关键默认值。这里的数字不是“唯一正确”的超参数，而是已经完成端到端验证的一组可复现实验起点。
 
-其中有三条经验值得单独说明。
+| 配置项 | T2VA recipe | FL2VA recipe | 说明 |
+| --- | --- | --- | --- |
+| GPU 数 | 8 | 8 | FSDP2 actor + vLLM-Omni rollout |
+| rollout TP | 2 | 4 | FL2VA 采用 TP=4，为 actor-to-rollout 同步留出显存余量 |
+| 每 prompt rollout 数 `n` | 16 | 16 | 用于构造 reward 分布 |
+| 训练 / 验证分辨率 | 256x384 / 512x768 | 288x448 / 576x928 | FL2VA 边长必须为 32 的倍数 |
+| 帧数 | 121 | `NUM_FRAMES=96`，由 pipeline 对齐至 `17n+5` | 24 FPS 下满足 H3 时长约束 |
+| rollout / validation steps | 10 / 40 | 10 / 40 | 2–4 steps 仅适合接口 smoke test |
+| LoRA | rank 64, alpha 128 | rank 64, alpha 128 | 显式指定可传输 target modules |
+| old-policy 更新 | `delayed_linear_to_0_999`，每 2 个 optimizer steps | 同左 | `default` 训练 adapter 按 schedule 刷新 `old` rollout adapter |
+| reward | CLAP + ImageBind audio-video | CLAP + ImageBind audio-video | weighted sum；`reward.num_workers=1` 避免多 worker 占满 cuda:0 |
 
-**第一，timestep 约定错误不会 crash。** H3 DiT 使用 data fraction，训练端如果直接按通用 sigma 传入，loss 仍然可以计算，但梯度方向可能是反的。这类错误没有任何报错，只能通过逐点核对公式发现。
+### 2.6 评估协议：曲线、样本与系统合同要同时成立
 
-**第二，LoRA 注册成功不等于 rollout 中生效。** 训练端 Diffusers 看到的是 `to_q / to_k / to_v`，而 vLLM-Omni 中的 H3 DiT 是 fused QKV 形式。缺少映射时，adapter 可以正常注册，但实际命中层数为 0——下一轮 rollout 生成的仍然是 base model 的行为。
+训练过程记录四类信息：
 
-**第三，audio 最容易在链路中段静默丢失。** 许多 diffusion / video 训练框架默认只处理 video tensor，而 H3 的输出是 `(video, audio)` 联合结果，需要一路完成拆包、转发、评分、导出。**只有当 audio 以 32 kHz 到达 CLAP / ImageBind、mp4 挂上 AAC 音轨之后，reward 链路才算真正闭合。**
+- **优化统计量**：loss、grad norm、`reward_prob`、reference regularization；
+- **reward 分解**：CLAP、ImageBind 与 weighted reward；
+- **固定样本对比**：同一 prompt、同一 seed、同一推理配置下，对比 base model 与更新后策略；
+- **系统合同检查**：audio 是否以 32 kHz 到达 CLAP / ImageBind，导出的 mp4 是否带 AAC 音轨，LoRA 是否命中 rollout 中实际执行的层。
+
+FL2VA 还需要检查条件帧保持情况：首帧身份是否保留、prompt 场景是否成立、以及完整视频内的时间一致性。当前 FL2VA 集成验证在 8 GPUs、FSDP2 actor、TP=4 下完成：验证 checkpoint 的 core reward mean 为 0.41（CLAP 0.16，ImageBind 0.25），随后 3+ 个训练 steps 中 reward mean 从 0.41 升至 0.51，grad norm 保持在 0.06–0.12。**这说明 FL2VA 链路已跑通，不应被表述为完整的性能 benchmark。**
+
+### 2.7 接入踩坑：能跑起来不等于跑对了
+
+接入 H3 的过程中，最危险的错误不是导致 crash 的错误，**而是“能跑起来但跑错了”的错误**——loss 有数值、曲线在动，但梯度方向反向，或者更新的权重根本没有生效。我们在以下环节逐一做了排查：
+
+| 阶段 | 表面现象 | 实际问题 | 解决方法 |
+| --- | --- | --- | --- |
+| 接训练 adapter | loss 能算 | H3 timestep / velocity 和通用 flow-matching 约定相反 | 使用 `t = 1 - sigma`，统一 velocity 符号 |
+| 接 rollout adapter | 能生成音视频 | 训练端和 rollout 端权重布局不同 | 捕获 clean latents，完成 fused DiT 映射 |
+| 同步 LoRA | adapter 注册成功 | vLLM fused QKV / MLP 没有真正命中 | 显式映射 Q/K/V、out、FC1 slices 与 FC2 |
+| 跑 TP=2 / TP=4 | 单卡路径正常 | FC1 LoRA 在 TP 切片下被跳过，FL2VA TP=2 显存不足 | 拆分 FC1 子 LoRA；FL2VA recipe 默认 TP=4 |
+| 接 prompt | 文本能传入 | decode 再 tokenize 可能让 prompt 漂移 | 使用 H3 raw-text AgentLoop，错误路径 fail closed |
+| 接 audio reward | 总 reward 有数 | audio 可能没有进入 CLAP / ImageBind | 拆开 joint output，转发 audio 至 `extra_fields`，导出 AAC mp4 |
+
+其中三条经验尤其重要。
+
+**第一，timestep 约定错误不会 crash。** H3 DiT 使用 data fraction，训练端若直接按通用 sigma 传入，loss 仍可计算，但梯度方向可能相反。这类错误没有报错，只能逐点核对公式和 scheduler 约定。
+
+**第二，LoRA 注册成功不等于 rollout 中生效。** 训练端 Diffusers 看到的是 `to_q / to_k / to_v`，vLLM-Omni 中的 H3 DiT 则是 fused QKV。缺少映射时，adapter 能正常注册，但实际命中层数为 0——下一轮 rollout 仍是 base model 的行为。
+
+**第三，audio 最容易在链路中段静默丢失。** 许多 diffusion / video 训练框架默认只处理 video tensor，而 H3 输出是 `(video, audio)` 联合结果，需要一路拆包、转发、评分、导出。**只有当 audio 以 32 kHz 到达 CLAP / ImageBind、mp4 挂上 AAC 音轨之后，reward 链路才算真正闭合。**
 
 ## 三、快速上手：基于 VeRL-Omni 的 H3 RL 训练流程
 
@@ -143,7 +192,7 @@ H3 能够较为顺利地接入 VeRL-Omni，得益于仓库中几个核心模块�
 启动前先将 prompt 转为 parquet：
 
 ```Bash
-python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2av_data.py \
+python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2va_data.py \
   --input_dir /path/to/raw_prompts \
   --output_dir /path/to/h3_t2va_data
 ```
@@ -154,7 +203,7 @@ python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2av_data.py \
 export MODEL_PATH=/path/to/MiniMax-H3
 export DATA_DIR=/path/to/h3_t2va_data
 
-NUM_GPUS=8 ROLLOUT_TP=4 ROLLOUT_N=4 INFER_STEPS=10 \
+NUM_GPUS=8 ROLLOUT_TP=2 ROLLOUT_N=16 INFER_STEPS=10 \
 TOTAL_TRAINING_STEPS=1000 OUTPUT_DIR=/path/to/output \
 bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_t2va_lora.sh
 ```
@@ -172,7 +221,7 @@ export MODEL_PATH=/path/to/MiniMax-H3
 export DATA_DIR=/path/to/h3_fl2va
 
 FRAME_INDICES='[0]' \
-NUM_GPUS=8 ROLLOUT_TP=4 ROLLOUT_N=16 INFER_STEPS=10 \
+N_GPUS=8 ROLLOUT_TP=4 ROLLOUT_N=16 INFER_STEPS=10 \
 TOTAL_TRAINING_STEPS=1000 OUTPUT_DIR=/path/to/output \
 bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
 ```
@@ -180,7 +229,7 @@ bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
 `FRAME_INDICES` 必须与数据转换时的 `frame_mode` 对应：首帧数据使用 `'[0]'`，尾帧数据使用 `'[-1]'`，首尾帧数据使用 `'[0,-1]'`。更换条件模式时只需重新转换 parquet 并传入对应的 `FRAME_INDICES`：
 
 ```Bash
-# 首尾帧条件：prepare_data.py --frame_mode first_last
+# 首尾帧条件：prepare_fl2va_data.py --frame_mode first_last
 FRAME_INDICES='[0,-1]' \
 MODEL_PATH=/path/to/MiniMax-H3 DATA_DIR=/path/to/h3_fl2va_first_last \
 bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
@@ -202,12 +251,18 @@ rl = {
 }
 ```
 
-`latents_clean` 是 video rows 与 audio rows 的拼接结果，`latent_meta` 负责在训练端指导拆分。
+T2VA 中，`latents_clean` 是 video rows 与 audio rows 的拼接结果，`latent_meta` 负责在训练端指导拆分。FL2VA 中，这一合同还携带条件帧的分段信息与 `frame_indices`：actor 读取这些元数据后固定 condition rows，仅在非条件视频 rows 和 audio rows 上计算 DiffusionNFT 目标。
 
 第二处，启动脚本中的核心参数：
 
 ```Bash
 actor_rollout_ref.model.algorithm=diffusion_nft \
+actor_rollout_ref.model.model_type=diffusion_nft_model \
+algorithm.trainer_type=direct_preference \
+algorithm.sample_source=online \
+algorithm.old_policy_decay_schedule=delayed_linear_to_0_999 \
+algorithm.old_policy_update_interval=2 \
+actor_rollout_ref.model.policy_state_adapters='["default","old"]' \
 actor_rollout_ref.rollout.name=vllm_omni \
 actor_rollout_ref.rollout.agent.default_agent_loop=minimax_h3_diffusion_single_turn_agent \
 actor_rollout_ref.model.lora_rank=64 \
@@ -217,31 +272,39 @@ actor_rollout_ref.model.target_modules="['to_q','to_k','to_v','to_out.0','ff.net
 
 **最后一行至关重要：H3 不能直接使用 `all-linear` 作为 target modules。** 并非所有训练端 LoRA 都能同步到 rollout 端（例如 fused QKV 就必须显式映射）。adapter 会提前校验 target modules，配置错误时直接 fail closed，避免静默跑飞。
 
-## 四、训练效果
+## 四、结果：从曲线回到生成样本
 
-### 4.1 Train Reward
+下面的曲线来自 T2VA 在线训练 run。它们首先回答的是“优化信号和系统路径是否正常”，而不是“模型已经在所有任务上优于 base model”。FL2VA 的结果单独作为条件帧链路的集成验证报告。
 
-训练端 reward 曲线（critic/rewards/mean 从约 0.27 稳步上升至 0.4 以上）：
+### 4.1 Train Reward：信号是否能够持续传入 actor
+
+训练端 `critic/rewards/mean` 从约 0.27 稳步上升至 0.4 以上，说明在当前 prompt 分布下，CLAP + ImageBind 的联合信号可以形成可学习的组内偏好。这个指标只能说明 reward model 偏好的方向被优化，不能单独解释为画面美学或长程一致性提升。
 
 ![Train reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/train-reward.png' | relative_url }})
 
-actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
+actor 动态需要与 reward 同时观察。特别是 `grad_norm`、`reward_prob` 和 reference regularization：如果 reward 上升而 grad norm 持续异常、`reward_prob` 饱和或 reference 约束突然失效，曲线仍可能是在错误目标上收敛。
 
 ![Actor 训练动态]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/actor-training-dynamics.png' | relative_url }})
 
-### 4.2 Eval Reward
+### 4.2 Eval Reward：拆开看 CLAP 与 ImageBind
 
-验证集上的子 reward（CLAP、ImageBind 及 combined 均随训练稳步上升）：
+验证集上分别记录 CLAP、ImageBind 与 weighted reward。**只有两个子 reward 的变化方向与固定样本视频一致时，combined reward 才有解释价值。** 例如，combined reward 的提升若只来自 CLAP，可能意味着声音更贴近文本，但不能证明音画关系或视觉质量同时改善。
 
 ![Eval reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/eval-reward.png' | relative_url }})
 
-### 4.3 Time Consumption
+### 4.3 Time Consumption：瓶颈不只在 actor update
 
-各阶段耗时（rollout / reward / actor update / checkpoint）：
+端到端耗时按 rollout、reward、actor update 和 checkpoint 分解。对于联合音视频训练，reward 阶段同时承担音频解码、视频处理以及两个 scorer 的执行；它和 rollout 一样可能成为吞吐瓶颈。因此，优化训练效率时不能只看 actor 的 GPU utilization。
 
 ![各阶段耗时]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/time-consumption.png' | relative_url }})
 
-### 4.4 视频对比：Base Model vs. DiffusionNFT
+### 4.4 FL2VA 集成验证：关键帧条件没有在训练中丢失
+
+FL2VA run 的目的首先是验证条件帧链路。8-GPU、FSDP2 actor、TP=4 的端到端 run 中，恢复 checkpoint 后的 validation core reward mean 为 0.41（CLAP 0.16、ImageBind 0.25）；随后 3+ 个训练 steps 的 reward mean 从 0.41 升至 0.51，grad norm 维持在 0.06–0.12。验证生成中，首帧身份保持、prompt 场景与 107 帧时间一致性均完成了人工检查。
+
+这里需要划清边界：这是一项**集成验证**，证明 FL2VA 的数据、条件 rows、reward、actor 和 LoRA refresh 可以共同工作；它不是一个覆盖多数据集的条件生成性能 benchmark。
+
+### 4.5 视频对比：Base Model vs. DiffusionNFT
 
 reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成结果本身。我们从测试集中挑选四条 prompt，在**相同 seed、相同推理配置**下，分别用 MiniMax-H3 base model 与 DiffusionNFT 微调后的模型生成音视频输出。观察维度集中在三点：
 
@@ -312,7 +375,7 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
   </tbody>
 </table>
 
-### 4.5 讨论：强 base model 更容易出现 reward hacking
+### 4.6 讨论：强 base model 更容易出现 reward hacking
 
 本次实验中一个值得关注的观察是：**MiniMax-H3 本身非常适合作为后训练的 base model。** 它的音视频联合生成能力已经足够强，初始 rollout 质量并不会完全不可用；同时模型对 LoRA 更新也较为敏感，短步数训练即可观察到 reward 与生成分布的变化。这两点对 RL 都至关重要——base model 过弱时，reward 大部分时间只在惩罚无效样本；base model 更新不敏感时，训练更新又难以传导至下一轮 rollout。
 
