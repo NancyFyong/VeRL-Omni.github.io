@@ -2,8 +2,11 @@
 layout: post
 title: "MiniMax-H3 音视频生成 RL 后训练：基于 VeRL-Omni 的开源实践"
 author: "VeRL-Omni Team"
-summary: "在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的第一条 T2VA 在线 RL 训练闭环：链路验证、踩坑记录与快速上手指南。"
-image: /assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/cover.png
+summary: "在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练闭环：链路验证、踩坑记录与快速上手指南。"
+image: /assets/figures/2026-08-25-minimax-h3-diffusion-nft/cover.png
+redirect_from:
+  - /2026/08/25/minimax-h3-diffusion-nft-t2va.html
+  - /2026/08/25/minimax-h3-diffusion-nft-t2va/
 tags:
   - multimodal
   - rlhf
@@ -37,13 +40,13 @@ H3 的 DiT 主干还有几处与通用约定不同的设计：CFG-Free（推理�
 
 MiniMax-H3 的生成与 RL 训练链路概览：
 
-![MiniMax-H3 生成链路]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-generation.png' | relative_url }})
+![MiniMax-H3 生成链路]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/pipeline-generation.png' | relative_url }})
 
 ### 1.2 DiffusionNFT：将最终结果转化为偏好更新
 
 DiffusionNFT 的论文全称是 **DiffusionNFT: Online Diffusion Reinforcement with Forward Process**。它是一种面向 diffusion / flow-matching 模型的在线 RL 方法，不在反向采样链上估计 policy gradient，而是把 reward 信号折入前向扩散过程中的监督式 flow-matching 目标。**rollout 端只保留最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 `reward_prob`，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
 
-![DiffusionNFT 训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/pipeline-diffusionnft.png' | relative_url }})
+![DiffusionNFT 训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/pipeline-diffusionnft.png' | relative_url }})
 
 第一阶段优先接入 DiffusionNFT，是因为 H3 上线时最需要验证三件基础事实：
 
@@ -93,7 +96,7 @@ python3 examples/diffusionnft_trainer/minimax_h3/prepare_data.py \
   --frame_mode first
 ```
 
-默认参考数据使用 FLUX.1-dev 在 400x640、30 steps、guidance 3.5 下生成首帧；seed-42 划分后得到 27,687 条训练样本与 128 条测试样本。rollout pipeline 会用 LANCZOS 将条件图缩放到采样尺寸，因此 288x464 的训练分辨率可直接复用这批约 1:1.61 宽高比的图像。
+默认参考数据使用 FLUX.1-dev 在 400x640、30 steps、guidance 3.5 下生成首帧；seed-42 划分后得到 27,687 条训练样本与 128 条测试样本。rollout pipeline 会用 LANCZOS 将条件图缩放到采样尺寸，因此当前 recipe 的 288x448 训练分辨率可直接复用这批约 1:1.61 宽高比的图像。
 
 ### 2.3 Reward 设计
 
@@ -135,7 +138,7 @@ H3 能够较为顺利地接入 VeRL-Omni，得益于仓库中几个核心模块�
 
 **这套划分的价值在于：通用训练循环无需知道 H3 的每一处细节，H3 的特殊逻辑也不散落在 trainer、reward、rollout 各处。** 模型的特殊性收敛在 pipeline adapter 中，reward manager 负责多 reward，vLLM-Omni 负责高吞吐 rollout，VeRL-Omni 负责训练与同步。
 
-### 3.1 数据准备
+### 3.1 T2VA 数据准备
 
 启动前先将 prompt 转为 parquet：
 
@@ -145,7 +148,7 @@ python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2av_data.py \
   --output_dir /path/to/h3_t2va_data
 ```
 
-### 3.2 启动训练
+### 3.2 启动 T2VA 训练
 
 ```Bash
 export MODEL_PATH=/path/to/MiniMax-H3
@@ -158,14 +161,28 @@ bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_t2va_lora.sh
 
 `MODEL_PATH` 指向本地 MiniMax-H3 根目录，其中需包含 rollout 使用的 `FL2VA/` 和训练使用的 `transformer/`。默认训练配置为 256x384、121 frames；validation 使用 512x768、121 frames、40 steps。`ROLLOUT_N` 默认为 16，用于对同一条 prompt 采集多条结果，构造组内 reward 差异。
 
-### 3.3 FL2VA 启动与约束
+### 3.3 快速开始：启动 FL2VA 训练
 
-FL2VA 使用独立的 image-conditioned rollout adapter 和 agent loop，不能把 T2VA 脚本直接替换数据目录后运行。`FRAME_INDICES` 必须与数据转换时的 `frame_mode` 对应：首帧数据使用 `'[0]'`，尾帧数据使用 `'[-1]'`，首尾帧数据使用 `'[0,-1]'`。
+FL2VA 使用独立的 image-conditioned rollout adapter 和 agent loop，不能将 T2VA 脚本仅替换数据目录后直接运行。完成 2.2 节的数据转换后，确认 `DATA_DIR` 下已有 `train.parquet` 和 `test.parquet`，并让 `MODEL_PATH` 指向同时包含 `FL2VA/` 与 `transformer/` 的 MiniMax-H3 根目录。
+
+首帧条件训练的最短启动命令如下：
 
 ```Bash
-MODEL_PATH=/path/to/MiniMax-H3 \
-DATA_DIR=/path/to/h3_fl2va \
+export MODEL_PATH=/path/to/MiniMax-H3
+export DATA_DIR=/path/to/h3_fl2va
+
 FRAME_INDICES='[0]' \
+NUM_GPUS=8 ROLLOUT_TP=4 ROLLOUT_N=16 INFER_STEPS=10 \
+TOTAL_TRAINING_STEPS=1000 OUTPUT_DIR=/path/to/output \
+bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
+```
+
+`FRAME_INDICES` 必须与数据转换时的 `frame_mode` 对应：首帧数据使用 `'[0]'`，尾帧数据使用 `'[-1]'`，首尾帧数据使用 `'[0,-1]'`。更换条件模式时只需重新转换 parquet 并传入对应的 `FRAME_INDICES`：
+
+```Bash
+# 首尾帧条件：prepare_data.py --frame_mode first_last
+FRAME_INDICES='[0,-1]' \
+MODEL_PATH=/path/to/MiniMax-H3 DATA_DIR=/path/to/h3_fl2va_first_last \
 bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
 ```
 
@@ -206,23 +223,23 @@ actor_rollout_ref.model.target_modules="['to_q','to_k','to_v','to_out.0','ff.net
 
 训练端 reward 曲线（critic/rewards/mean 从约 0.27 稳步上升至 0.4 以上）：
 
-![Train reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/train-reward.png' | relative_url }})
+![Train reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/train-reward.png' | relative_url }})
 
 actor 训练动态（loss、grad_norm、reward_prob、ref_kl 等）：
 
-![Actor 训练动态]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/actor-training-dynamics.png' | relative_url }})
+![Actor 训练动态]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/actor-training-dynamics.png' | relative_url }})
 
 ### 4.2 Eval Reward
 
 验证集上的子 reward（CLAP、ImageBind 及 combined 均随训练稳步上升）：
 
-![Eval reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/eval-reward.png' | relative_url }})
+![Eval reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/eval-reward.png' | relative_url }})
 
 ### 4.3 Time Consumption
 
 各阶段耗时（rollout / reward / actor update / checkpoint）：
 
-![各阶段耗时]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft-t2va/time-consumption.png' | relative_url }})
+![各阶段耗时]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/time-consumption.png' | relative_url }})
 
 ### 4.4 视频对比：Base Model vs. DiffusionNFT
 
@@ -248,11 +265,11 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
       <td align="center">1</td>
       <td>stickman monigote shooting a energy sphere from his hands</td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/01-stickman-energy-sphere-base.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/01-stickman-energy-sphere-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/01-stickman-energy-sphere-nft.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/01-stickman-energy-sphere-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
@@ -260,11 +277,11 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
       <td align="center">2</td>
       <td>a husky dog with sunglasses riding on santas sled</td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/02-husky-santa-sled-base.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/02-husky-santa-sled-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/02-husky-santa-sled-nft.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/02-husky-santa-sled-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
@@ -272,11 +289,11 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
       <td align="center">3</td>
       <td>minimalist polygonal human skull in green flames with strong movement, uhd</td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/03-skull-green-flames-base.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/03-skull-green-flames-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/03-skull-green-flames-nft.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/03-skull-green-flames-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
@@ -284,11 +301,11 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
       <td align="center">4</td>
       <td>17th century sailing ship making a path through the waves during a storm</td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/04-ship-storm-base.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/04-ship-storm-base.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
-        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft-t2va/04-ship-storm-nft.mp4' | relative_url }}"
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/04-ship-storm-nft.mp4' | relative_url }}"
                width="280" controls playsinline preload="metadata"></video>
       </td>
     </tr>
