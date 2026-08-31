@@ -168,15 +168,14 @@ img {
     font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
 
-  // Prompt 列：给足最小宽度、左对齐，避免被压成一列竖排文字
+  // Prompt 列：左对齐、顶端对齐、正常换行
   .prompt-cell {
-    min-width: 240px;
     text-align: left;
     line-height: 1.6;
     vertical-align: top;
     white-space: normal;
     word-break: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
 
@@ -212,6 +211,29 @@ img {
     border-top: 1px dashed rgba(128,128,128,0.3);
     font-size: 0.9em;
     color: rgba(128,128,128,0.95);
+  }
+}
+
+// FL2VA 条件对比表：用 fixed 布局强制列宽，避免视频挤占 Prompt 列
+.video-compare.cond-compare {
+  table-layout: fixed;
+
+  th, td {
+    vertical-align: top;
+    overflow-wrap: break-word;
+  }
+
+  // 让第 2 列（条件首帧图）不再套用 T2VA 表的 max-width:260px 规则
+  td:nth-child(2) {
+    max-width: none;
+  }
+
+  video {
+    max-width: 100%;
+  }
+
+  img {
+    max-width: 100%;
   }
 }
 

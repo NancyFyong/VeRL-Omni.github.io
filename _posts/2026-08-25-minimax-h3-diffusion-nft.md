@@ -385,14 +385,21 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 
 左列为条件首帧，中间两列分别为 base model 与 FL2VA DiffusionNFT 微调后的输出；prompt 列保留原始英文并附中文，未经改写。
 
-<table class="video-compare">
+<table class="video-compare cond-compare">
+  <colgroup>
+    <col style="width:6%" />
+    <col style="width:16%" />
+    <col style="width:30%" />
+    <col style="width:24%" />
+    <col style="width:24%" />
+  </colgroup>
   <thead>
     <tr>
-      <th align="center" width="44">ID</th>
-      <th align="center" width="120">条件首帧</th>
+      <th align="center">ID</th>
+      <th align="center">条件首帧</th>
       <th class="prompt-cell">Prompt</th>
-      <th align="center" width="210">MiniMax H3 (base)</th>
-      <th align="center" width="210">MiniMax H3 + FL2VA DiffusionNFT</th>
+      <th align="center">MiniMax H3 (base)</th>
+      <th align="center">MiniMax H3 + FL2VA DiffusionNFT</th>
     </tr>
   </thead>
   <tbody>
