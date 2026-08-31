@@ -176,6 +176,23 @@ img {
     border-radius: 6px;
     background: #000;
   }
+
+  // 条件首帧图（FL2VA 对比表）
+  img {
+    display: block;
+    width: 100%;
+    max-width: 180px;
+    margin: 0 auto;
+    border-radius: 6px;
+  }
+
+  // prompt 中文补注：弱化字重与颜色，和英文原文区分
+  .prompt-zh {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.92em;
+    color: rgba(128,128,128,0.95);
+  }
 }
 
 // 移动端：让表格可以横向滚动，避免视频被压缩得过小

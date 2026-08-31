@@ -375,7 +375,63 @@ reward 曲线只能反映数值层面的整体趋势，最终仍需回到生成�
   </tbody>
 </table>
 
-### 4.6 讨论：强 base model 更容易出现 reward hacking
+### 4.6 视频对比：FL2VA 首帧条件下 Base vs. DiffusionNFT
+
+T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给定的首帧图像——因此对比的重点不再只是"画面好不好看"，而是**在首帧被固定的前提下，模型能否把后续运动与音轨补全得更连贯**。我们从测试集中取两条 prompt，用同一张 FLUX.1-dev 首帧作为条件，在**相同 seed、相同推理配置**下分别用 base model 与 FL2VA DiffusionNFT 微调后的模型续写音视频。
+
+- **首帧一致性**：生成结果是否忠实衔接给定条件图，而不是重绘一张新画面；
+- **motion consistency（运动一致性）**：从首帧展开的动作是否连贯，是否存在抖动或漂移；
+- **audio-visual alignment（音画对齐）**：滴落、水声等音效的发生时机是否与画面动作同步。
+
+左列为条件首帧，中间两列分别为 base model 与 FL2VA DiffusionNFT 微调后的输出；prompt 列保留原始英文并附中文，未经改写。
+
+<table class="video-compare">
+  <thead>
+    <tr>
+      <th align="center" width="60">ID</th>
+      <th align="center" width="180">条件首帧</th>
+      <th>Prompt</th>
+      <th align="center" width="260">MiniMax H3 (base)</th>
+      <th align="center" width="260">MiniMax H3 + FL2VA DiffusionNFT</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">23</td>
+      <td align="center">
+        <img src="{{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-23-bottle-condition.jpg' | relative_url }}" alt="任务 23 条件首帧" />
+      </td>
+      <td>Shows a close-up of a woman holding a red bottle with a blue substance dripping from it.<br /><span class="prompt-zh">一名女子手持红瓶子的特写，蓝色液体正从瓶中滴落。</span></td>
+      <td align="center">
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-23-bottle-base.mp4' | relative_url }}"
+               width="240" controls playsinline preload="metadata"></video>
+      </td>
+      <td align="center">
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-23-bottle-nft.mp4' | relative_url }}"
+               width="240" controls playsinline preload="metadata"></video>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">56</td>
+      <td align="center">
+        <img src="{{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-56-pool-condition.jpg' | relative_url }}" alt="任务 56 条件首帧" />
+      </td>
+      <td>Shows a man wearing a white shirt, brown apron, and a white hat standing in a pool filled with water.<br /><span class="prompt-zh">一名穿白衬衫、棕色围裙、戴白帽的男子站在装满水的池子里。</span></td>
+      <td align="center">
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-56-pool-base.mp4' | relative_url }}"
+               width="240" controls playsinline preload="metadata"></video>
+      </td>
+      <td align="center">
+        <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-56-pool-nft.mp4' | relative_url }}"
+               width="240" controls playsinline preload="metadata"></video>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+需要说明的是，这里展示的是 FL2VA 集成验证阶段的定性对比，样本量有限，用于说明条件帧链路与后训练更新确实在生成结果上产生了可见差异，而不作为条件生成质量的完整 benchmark。
+
+### 4.7 讨论：强 base model 更容易出现 reward hacking
 
 本次实验中一个值得关注的观察是：**MiniMax-H3 本身非常适合作为后训练的 base model。** 它的音视频联合生成能力已经足够强，初始 rollout 质量并不会完全不可用；同时模型对 LoRA 更新也较为敏感，短步数训练即可观察到 reward 与生成分布的变化。这两点对 RL 都至关重要——base model 过弱时，reward 大部分时间只在惩罚无效样本；base model 更新不敏感时，训练更新又难以传导至下一轮 rollout。
 
