@@ -388,11 +388,11 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 <table class="video-compare">
   <thead>
     <tr>
-      <th align="center" width="60">ID</th>
-      <th align="center" width="180">条件首帧</th>
-      <th>Prompt</th>
-      <th align="center" width="260">MiniMax H3 (base)</th>
-      <th align="center" width="260">MiniMax H3 + FL2VA DiffusionNFT</th>
+      <th align="center" width="44">ID</th>
+      <th align="center" width="120">条件首帧</th>
+      <th class="prompt-cell">Prompt</th>
+      <th align="center" width="210">MiniMax H3 (base)</th>
+      <th align="center" width="210">MiniMax H3 + FL2VA DiffusionNFT</th>
     </tr>
   </thead>
   <tbody>
@@ -401,14 +401,14 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
       <td align="center">
         <img src="{{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-23-bottle-condition.jpg' | relative_url }}" alt="任务 23 条件首帧" />
       </td>
-      <td>Shows a close-up of a woman holding a red bottle with a blue substance dripping from it.<br /><span class="prompt-zh">一名女子手持红瓶子的特写，蓝色液体正从瓶中滴落。</span></td>
+      <td class="prompt-cell"><span class="prompt-en">Shows a close-up of a woman holding a red bottle with a blue substance dripping from it.</span><span class="prompt-zh">一名女子手持红瓶子的特写，蓝色液体正从瓶中滴落。</span></td>
       <td align="center">
         <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-23-bottle-base.mp4' | relative_url }}"
-               width="240" controls playsinline preload="metadata"></video>
+               width="200" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
         <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-23-bottle-nft.mp4' | relative_url }}"
-               width="240" controls playsinline preload="metadata"></video>
+               width="200" controls playsinline preload="metadata"></video>
       </td>
     </tr>
     <tr>
@@ -416,14 +416,14 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
       <td align="center">
         <img src="{{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-56-pool-condition.jpg' | relative_url }}" alt="任务 56 条件首帧" />
       </td>
-      <td>Shows a man wearing a white shirt, brown apron, and a white hat standing in a pool filled with water.<br /><span class="prompt-zh">一名穿白衬衫、棕色围裙、戴白帽的男子站在装满水的池子里。</span></td>
+      <td class="prompt-cell"><span class="prompt-en">Shows a man wearing a white shirt, brown apron, and a white hat standing in a pool filled with water.</span><span class="prompt-zh">一名穿白衬衫、棕色围裙、戴白帽的男子站在装满水的池子里。</span></td>
       <td align="center">
         <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-56-pool-base.mp4' | relative_url }}"
-               width="240" controls playsinline preload="metadata"></video>
+               width="200" controls playsinline preload="metadata"></video>
       </td>
       <td align="center">
         <video src="{{ '/assets/videos/2026-08-25-minimax-h3-diffusion-nft/fl2va/fl2va-56-pool-nft.mp4' | relative_url }}"
-               width="240" controls playsinline preload="metadata"></video>
+               width="200" controls playsinline preload="metadata"></video>
       </td>
     </tr>
   </tbody>

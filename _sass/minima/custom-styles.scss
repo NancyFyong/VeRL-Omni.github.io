@@ -168,6 +168,18 @@ img {
     font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
 
+  // Prompt 列：给足最小宽度、左对齐，避免被压成一列竖排文字
+  .prompt-cell {
+    min-width: 240px;
+    text-align: left;
+    line-height: 1.6;
+    vertical-align: top;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
   video {
     display: block;
     width: 100%;
@@ -181,16 +193,24 @@ img {
   img {
     display: block;
     width: 100%;
-    max-width: 180px;
+    max-width: 160px;
     margin: 0 auto;
     border-radius: 6px;
+  }
+
+  // Prompt 英文原文
+  .prompt-en {
+    display: block;
+    font-size: 0.95em;
   }
 
   // prompt 中文补注：弱化字重与颜色，和英文原文区分
   .prompt-zh {
     display: block;
-    margin-top: 4px;
-    font-size: 0.92em;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(128,128,128,0.3);
+    font-size: 0.9em;
     color: rgba(128,128,128,0.95);
   }
 }
