@@ -17,11 +17,11 @@ tags:
 
 ## 引言
 
-音视频联合生成模型的 RL 后训练，真正的门槛不在算法选择，也不在 reward 设计，而在于确认整条链路是否真的"跑对了"。脚本能启动、loss 有数值、reward 曲线在动，都不构成训练方向正确的证据。**在联合音视频场景下，任何一环静默出错，训练曲线仍然会稳定上升——这是最危险的情况。**
-
 MiniMax-H3 是当前开源社区中最受关注的音视频生成模型之一。它是一个通用的全模态生成系统，接收文本、图像、视频、音频等多种输入，直接输出带同步立体声音轨的视频，支持最长 15 秒、最高 2K 分辨率、24 FPS、32 kHz 立体声。在 Artificial Analysis 的 Text-to-Video Arena 榜单上，MiniMax-H3 以 Elo 1227 位列前三，是榜单前列中唯一开放权重的模型；在 2K 分辨率下，每秒生成成本不到主流模型的三分之一。
 
 **H3-Base 权重已经在 Hugging Face 开源（MiniMax H3 Community License），这意味着它不仅可以直接使用，也可以继续训练。** 用 RL 后训练在垂类任务上做微调——例如让广告视频更贴合品牌文案、让游戏 CG 的音画更同步、让特定风格内容更稳定——是一个自然的方向。
+
+但音视频联合生成模型的 RL 后训练，真正的门槛不在算法选择，也不在 reward 设计，而在于确认整条链路是否真的"跑对了"。脚本能启动、loss 有数值、reward 曲线在动，都不构成训练方向正确的证据。**在联合音视频场景下，任何一环静默出错，训练曲线仍然会稳定上升——这是最危险的情况。**
 
 本文记录我们基于 VeRL-Omni，使用 DiffusionNFT 算法跑通 MiniMax-H3 第一条 T2VA（text-to-audio-video）在线 RL 训练闭环的实践过程：vLLM-Omni 负责 rollout 生成音视频，Diffusers / FSDP2 负责 actor 训练，VeRL-Omni 将数据、reward、NFT loss、LoRA old-policy 同步串联为完整链路。
 
@@ -155,27 +155,6 @@ reward 在 DiffusionNFT 中会先被归一化并映射为 `reward_prob`。当前
 - **系统合同检查**：audio 是否以 32 kHz 到达 CLAP / ImageBind，导出的 mp4 是否带 AAC 音轨，LoRA 是否命中 rollout 中实际执行的层。
 
 FL2VA 还需要检查条件帧保持情况：首帧身份是否保留、prompt 场景是否成立、以及完整视频内的时间一致性。当前 FL2VA 集成验证在 8 GPUs、FSDP2 actor、TP=4 下完成：验证 checkpoint 的 core reward mean 为 0.41（CLAP 0.16，ImageBind 0.25），随后 3+ 个训练 steps 中 reward mean 从 0.41 升至 0.51，grad norm 保持在 0.06–0.12。**这说明 FL2VA 链路已跑通，不应被表述为完整的性能 benchmark。**
-
-### 2.7 接入踩坑：能跑起来不等于跑对了
-
-接入 H3 的过程中，最危险的错误不是导致 crash 的错误，**而是“能跑起来但跑错了”的错误**——loss 有数值、曲线在动，但梯度方向反向，或者更新的权重根本没有生效。我们在以下环节逐一做了排查：
-
-| 阶段 | 表面现象 | 实际问题 | 解决方法 |
-| --- | --- | --- | --- |
-| 接训练 adapter | loss 能算 | H3 timestep / velocity 和通用 flow-matching 约定相反 | 使用 `t = 1 - sigma`，统一 velocity 符号 |
-| 接 rollout adapter | 能生成音视频 | 训练端和 rollout 端权重布局不同 | 捕获 clean latents，完成 fused DiT 映射 |
-| 同步 LoRA | adapter 注册成功 | vLLM fused QKV / MLP 没有真正命中 | 显式映射 Q/K/V、out、FC1 slices 与 FC2 |
-| 跑 TP=2 / TP=4 | 单卡路径正常 | FC1 LoRA 在 TP 切片下被跳过，FL2VA TP=2 显存不足 | 拆分 FC1 子 LoRA；FL2VA recipe 默认 TP=4 |
-| 接 prompt | 文本能传入 | decode 再 tokenize 可能让 prompt 漂移 | 使用 H3 raw-text AgentLoop，错误路径 fail closed |
-| 接 audio reward | 总 reward 有数 | audio 可能没有进入 CLAP / ImageBind | 拆开 joint output，转发 audio 至 `extra_fields`，导出 AAC mp4 |
-
-其中三条经验尤其重要。
-
-**第一，timestep 约定错误不会 crash。** H3 DiT 使用 data fraction，训练端若直接按通用 sigma 传入，loss 仍可计算，但梯度方向可能相反。这类错误没有报错，只能逐点核对公式和 scheduler 约定。
-
-**第二，LoRA 注册成功不等于 rollout 中生效。** 训练端 Diffusers 看到的是 `to_q / to_k / to_v`，vLLM-Omni 中的 H3 DiT 则是 fused QKV。缺少映射时，adapter 能正常注册，但实际命中层数为 0——下一轮 rollout 仍是 base model 的行为。
-
-**第三，audio 最容易在链路中段静默丢失。** 许多 diffusion / video 训练框架默认只处理 video tensor，而 H3 输出是 `(video, audio)` 联合结果，需要一路拆包、转发、评分、导出。**只有当 audio 以 32 kHz 到达 CLAP / ImageBind、mp4 挂上 AAC 音轨之后，reward 链路才算真正闭合。**
 
 ## 三、快速上手：基于 VeRL-Omni 的 H3 RL 训练流程
 
@@ -438,7 +417,32 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 
 需要说明的是，这里展示的是 FL2VA 集成验证阶段的定性对比，样本量有限，用于说明条件帧链路与后训练更新确实在生成结果上产生了可见差异，而不作为条件生成质量的完整 benchmark。
 
-### 4.7 讨论：强 base model 更容易出现 reward hacking
+## 五、经验总结
+
+前面的章节按"设计—上手—结果"的顺序展开，但真正花掉最多时间的，其实是两类不写进流程也能"跑起来"的问题：一类是接入 H3 时那些不 crash 的静默错误，一类是强 base model 在 RL 下暴露出的 reward hacking 倾向。这一节把它们集中起来。
+
+### 5.1 接入踩坑：能跑起来不等于跑对了
+
+接入 H3 的过程中，最危险的错误不是导致 crash 的错误，**而是"能跑起来但跑错了"的错误**——loss 有数值、曲线在动，但梯度方向反向，或者更新的权重根本没有生效。我们在以下环节逐一做了排查：
+
+| 阶段 | 表面现象 | 实际问题 | 解决方法 |
+| --- | --- | --- | --- |
+| 接训练 adapter | loss 能算 | H3 timestep / velocity 和通用 flow-matching 约定相反 | 使用 `t = 1 - sigma`，统一 velocity 符号 |
+| 接 rollout adapter | 能生成音视频 | 训练端和 rollout 端权重布局不同 | 捕获 clean latents，完成 fused DiT 映射 |
+| 同步 LoRA | adapter 注册成功 | vLLM fused QKV / MLP 没有真正命中 | 显式映射 Q/K/V、out、FC1 slices 与 FC2 |
+| 跑 TP=2 / TP=4 | 单卡路径正常 | FC1 LoRA 在 TP 切片下被跳过，FL2VA TP=2 显存不足 | 拆分 FC1 子 LoRA；FL2VA recipe 默认 TP=4 |
+| 接 prompt | 文本能传入 | decode 再 tokenize 可能让 prompt 漂移 | 使用 H3 raw-text AgentLoop，错误路径 fail closed |
+| 接 audio reward | 总 reward 有数 | audio 可能没有进入 CLAP / ImageBind | 拆开 joint output，转发 audio 至 `extra_fields`，导出 AAC mp4 |
+
+其中三条经验尤其重要。
+
+**第一，timestep 约定错误不会 crash。** H3 DiT 使用 data fraction，训练端若直接按通用 sigma 传入，loss 仍可计算，但梯度方向可能相反。这类错误没有报错，只能逐点核对公式和 scheduler 约定。
+
+**第二，LoRA 注册成功不等于 rollout 中生效。** 训练端 Diffusers 看到的是 `to_q / to_k / to_v`，vLLM-Omni 中的 H3 DiT 则是 fused QKV。缺少映射时，adapter 能正常注册，但实际命中层数为 0——下一轮 rollout 仍是 base model 的行为。
+
+**第三，audio 最容易在链路中段静默丢失。** 许多 diffusion / video 训练框架默认只处理 video tensor，而 H3 输出是 `(video, audio)` 联合结果，需要一路拆包、转发、评分、导出。**只有当 audio 以 32 kHz 到达 CLAP / ImageBind、mp4 挂上 AAC 音轨之后，reward 链路才算真正闭合。**
+
+### 5.2 强 base model 更容易出现 reward hacking
 
 本次实验中一个值得关注的观察是：**MiniMax-H3 本身非常适合作为后训练的 base model。** 它的音视频联合生成能力已经足够强，初始 rollout 质量并不会完全不可用；同时模型对 LoRA 更新也较为敏感，短步数训练即可观察到 reward 与生成分布的变化。这两点对 RL 都至关重要——base model 过弱时，reward 大部分时间只在惩罚无效样本；base model 更新不敏感时，训练更新又难以传导至下一轮 rollout。
 
@@ -446,7 +450,7 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 
 因此不能仅凭 weighted reward 上升就得出结论：必须将 CLAP、ImageBind 等子 reward 拆开单独观察，并配合固定 prompt 的视频对比与人工审查。**对 H3 而言，reward 设计的重点不是"堆叠更多 scorer"，而是约束一个已经很强的模型不去寻找捷径。**
 
-## 五、总结
+## 六、总结
 
 回到开头的问题：给 H3 这样的联合音视频模型做 RL 后训练，最难的是确认每一环都跑对了。本次工作事实上回答了三个问题：
 
