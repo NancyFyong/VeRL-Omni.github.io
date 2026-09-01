@@ -429,7 +429,7 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 | 训练 adapter 接入 | loss 有数值 | H3 的 timestep / velocity 定义与通用 flow-matching 相反 | 按 H3 约定换算 timestep，并统一 velocity 符号 |
 | rollout adapter 接入 | 能生成音视频 | 训练端和 rollout 端权重布局不同 | 捕获 clean latents，完成 fused DiT 映射 |
 | 同步 LoRA | adapter 注册成功 | vLLM 侧融合后的注意力 / 前馈权重没有真正命中 | 把每一路投影都显式映射到融合后的结构，不漏任何切片 |
-| 张量并行（TP=2 / TP=4） | 单卡路径正常 | 前馈第一层的 LoRA 在张量并行切片下被跳过，FL2VA 在 TP=2 时显存不足 | 为该层单独拆分 LoRA；FL2VA 默认用 TP=4 |
+| 张量并行（TP=2 / TP=4） | 单卡路径正常 | 前馈第一层的 LoRA 在张量并行切片下被跳过 | 为该层单独拆分 LoRA |
 | prompt 接入 | 文本能传入 | 文本先解码再重新分词，可能让 prompt 漂移 | 走 H3 原生文本链路，异常时直接报错中止 |
 | audio reward 接入 | 总 reward 有数值 | audio 可能根本没进入 CLAP / ImageBind | 拆开音视频联合输出，把 audio 一路透传给 reward，并导出带音轨的 mp4 |
 
