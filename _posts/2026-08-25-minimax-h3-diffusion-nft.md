@@ -66,7 +66,7 @@ DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链�
 
 1. **联合输出是否完整？** rollout 返回的 video 和 audio 是否同时进入落盘、reward 和训练数据合同；
 2. **reward 是否真的约束音画？** CLAP 是否看到文本与音频，ImageBind 是否看到同一条样本的音频与视频；
-3. **更新是否传回采样策略？** actor 侧 LoRA 更新后，old rollout policy 是否按既定 schedule 刷新；
+3. **更新是否传回采样策略？** actor 侧 LoRA 更新后，old rollout policy 是否按既定调度刷新；
 4. **条件帧是否被正确处理？** FL2VA 中输入关键帧必须保持为条件，而不是被 DiffusionNFT 目标重新优化。
 
 这也决定了结果的解读方式：reward 曲线、子 reward、固定样本视频和训练日志需要一起看。任何单一指标上升都不足以证明生成质量整体提升。
@@ -249,7 +249,7 @@ actor_rollout_ref.model.lora_alpha=128 \
 actor_rollout_ref.model.target_modules="['to_q','to_k','to_v','to_out.0','ff.net.0.proj','ff.net.2']"
 ```
 
-**最后一行至关重要：H3 不能直接使用 `all-linear` 作为 target modules。** 并非所有训练端 LoRA 都能同步到 rollout 端（例如 fused QKV 就必须显式映射）。adapter 会提前校验 target modules，配置错误时直接 fail closed，避免静默跑飞。
+**最后一行至关重要：H3 不能直接使用 `all-linear` 作为 target modules。** 并非所有训练端 LoRA 都能同步到 rollout 端（例如 fused QKV 就必须显式映射）。adapter 会提前校验 target modules，配置错误时直接报错中止，避免静默跑飞。
 ## 四、结果：从曲线回到生成样本
 
 下面的曲线来自 T2VA 在线训练 run。它们首先回答的是“优化信号和系统路径是否正常”，而不是“模型已经在所有任务上优于 base model”。FL2VA 的结果单独作为条件帧链路的集成验证报告。
@@ -426,26 +426,26 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 
 | 阶段 | 表面现象 | 实际问题 | 解决方法 |
 | --- | --- | --- | --- |
-| 接训练 adapter | loss 能算 | H3 timestep / velocity 和通用 flow-matching 约定相反 | 使用 `t = 1 - sigma`，统一 velocity 符号 |
-| 接 rollout adapter | 能生成音视频 | 训练端和 rollout 端权重布局不同 | 捕获 clean latents，完成 fused DiT 映射 |
-| 同步 LoRA | adapter 注册成功 | vLLM fused QKV / MLP 没有真正命中 | 显式映射 Q/K/V、out、FC1 slices 与 FC2 |
-| 跑 TP=2 / TP=4 | 单卡路径正常 | FC1 LoRA 在 TP 切片下被跳过，FL2VA TP=2 显存不足 | 拆分 FC1 子 LoRA；FL2VA recipe 默认 TP=4 |
-| 接 prompt | 文本能传入 | decode 再 tokenize 可能让 prompt 漂移 | 使用 H3 raw-text AgentLoop，错误路径 fail closed |
-| 接 audio reward | 总 reward 有数 | audio 可能没有进入 CLAP / ImageBind | 拆开 joint output，转发 audio 至 `extra_fields`，导出 AAC mp4 |
+| 训练 adapter 接入 | loss 有数值 | H3 的 timestep / velocity 定义与通用 flow-matching 相反 | 按 H3 约定换算 timestep，并统一 velocity 符号 |
+| rollout adapter 接入 | 能生成音视频 | 训练端和 rollout 端权重布局不同 | 捕获 clean latents，完成 fused DiT 映射 |
+| 同步 LoRA | adapter 注册成功 | vLLM 侧融合后的注意力 / 前馈权重没有真正命中 | 把每一路投影都显式映射到融合后的结构，不漏任何切片 |
+| 张量并行（TP=2 / TP=4） | 单卡路径正常 | 前馈第一层的 LoRA 在张量并行切片下被跳过，FL2VA 在 TP=2 时显存不足 | 为该层单独拆分 LoRA；FL2VA 默认用 TP=4 |
+| prompt 接入 | 文本能传入 | 文本先解码再重新分词，可能让 prompt 漂移 | 走 H3 原生文本链路，异常时直接报错中止 |
+| audio reward 接入 | 总 reward 有数值 | audio 可能根本没进入 CLAP / ImageBind | 拆开音视频联合输出，把 audio 一路透传给 reward，并导出带音轨的 mp4 |
 
 其中三条经验尤其重要。
 
-**第一，timestep 约定错误不会 crash。** H3 DiT 使用 data fraction，训练端若直接按通用 sigma 传入，loss 仍可计算，但梯度方向可能相反。这类错误没有报错，只能逐点核对公式和 scheduler 约定。
+**第一，timestep 约定错误不会 crash。** H3 的扩散时间步定义与通用 flow-matching 不同，训练端若直接按通用约定传入，loss 仍能算出数值，但梯度方向可能相反。这类错误不会报错，只能逐点核对公式与调度器约定。
 
-**第二，LoRA 注册成功不等于 rollout 中生效。** 训练端 Diffusers 看到的是 `to_q / to_k / to_v`，vLLM-Omni 中的 H3 DiT 则是 fused QKV。缺少映射时，adapter 能正常注册，但实际命中层数为 0——下一轮 rollout 仍是 base model 的行为。
+**第二，LoRA 注册成功不等于 rollout 中生效。** 训练端看到的是拆开的注意力投影，vLLM-Omni 里的 H3 则把它们融合成了一块。缺少映射时，adapter 能正常注册，实际命中的层数却是 0——下一轮 rollout 仍是 base model 的行为。
 
-**第三，audio 最容易在链路中段静默丢失。** 许多 diffusion / video 训练框架默认只处理 video tensor，而 H3 输出是 `(video, audio)` 联合结果，需要一路拆包、转发、评分、导出。**只有当 audio 以 32 kHz 到达 CLAP / ImageBind、mp4 挂上 AAC 音轨之后，reward 链路才算真正闭合。**
+**第三，audio 最容易在链路中段静默丢失。** 许多 diffusion / video 训练框架默认只处理画面，而 H3 输出的是音视频联合结果，需要一路拆包、透传、评分、导出。**只有当 audio 真正到达 CLAP / ImageBind、导出的视频也挂上音轨之后，reward 链路才算真正闭合。**
 
 链路跑通之后，下一个问题来自模型本身。本次实验中一个值得关注的观察是：**MiniMax-H3 本身非常适合作为后训练的 base model。** 它的音视频联合生成能力已经足够强，初始 rollout 质量并不会完全不可用；同时模型对 LoRA 更新也较为敏感，短步数训练即可观察到 reward 与生成分布的变化。这两点对 RL 都至关重要——base model 过弱时，reward 大部分时间只在惩罚无效样本；base model 更新不敏感时，训练更新又难以传导至下一轮 rollout。
 
-**这一优势也意味着 H3 更容易、更快出现 reward hacking。** 在音视频任务中，reward 通常只能覆盖部分维度——text-audio、audio-video 对齐——而画面美学、动作自然性、音频质量、语义细节以及长时间一致性尚未被纳入。模型一旦发现某个 scorer 的偏好，就可能优先优化易得分的维度，而非整体生成质量。
+**这一优势也意味着 H3 更容易、更快出现 reward hacking。** 在音视频任务中，reward 通常只能覆盖部分维度——文本与音频、音频与画面的对齐——而画面美学、动作自然性、音频质量、语义细节以及长时间一致性尚未被纳入。模型一旦摸到某个评分模型的偏好，就可能优先优化容易得分的维度，而非整体生成质量。
 
-因此不能仅凭 weighted reward 上升就得出结论：必须将 CLAP、ImageBind 等子 reward 拆开单独观察，并配合固定 prompt 的视频对比与人工审查。**对 H3 而言，reward 设计的重点不是"堆叠更多 scorer"，而是约束一个已经很强的模型不去寻找捷径。**
+因此不能仅凭加权后的总 reward 上升就下结论：必须把 CLAP、ImageBind 等子 reward 拆开单独观察，再配合固定 prompt 的视频对比与人工审查。**对 H3 而言，reward 设计的重点不是"堆更多评分模型"，而是约束一个已经很强的模型不去走捷径。**
 
 ### 5.2 总结
 
