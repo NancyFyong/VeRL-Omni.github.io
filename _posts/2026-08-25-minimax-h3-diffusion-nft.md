@@ -75,12 +75,12 @@ DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链�
 
 | 任务 | 模型输入 | 条件约束 | 训练中被优化的输出 |
 | --- | --- | --- | --- |
-| **T2VA**（text-to-audio-video） | 文本 prompt | 不使用首帧和 negative prompt；H3 为 CFG-Free | 全部生成的 video / audio rows |
-| **FL2VA**（first/last-frame conditioned text-image-to-audio-video） | 文本 prompt + 一张或两张关键帧 | 首帧 `[0]`、尾帧 `[-1]` 或首尾帧 `[0,-1]` | 生成的视频 rows 与 audio rows；条件帧 rows 固定 |
+| **T2VA**（text-to-audio-video） | 文本 prompt | 不使用首帧和 negative prompt；H3 为 CFG-Free | 全部生成的 video / audio latent |
+| **FL2VA**（first/last-frame conditioned text-image-to-audio-video） | 文本 prompt + 一张或两张关键帧 | 首帧 `[0]`、尾帧 `[-1]` 或首尾帧 `[0,-1]` | 生成的视频与音频 latent；条件帧 latent 固定 |
 
 T2VA 用于检查文本、运动和音画语义对齐。FL2VA 则进一步测试模型能否在关键帧约束下补全中间运动与音轨，适合角色一致性、镜头衔接和广告素材延展等任务。
 
-FL2VA rollout 使用 vLLM-Omni 的官方首/尾帧协议。**条件图像对应的 latent rows 保持固定，DiffusionNFT 前向过程目标仅施加在生成的视频与音频 rows。** 这一点直接决定模型是在学习补全，还是在错误地改写给定关键帧。
+FL2VA rollout 使用 vLLM-Omni 的官方首/尾帧协议。**条件图像对应的 latent 保持固定，DiffusionNFT 前向过程目标仅施加在生成的视频与音频 latent 上。** 这一点直接决定模型是在学习补全，还是在错误地改写给定关键帧。
 
 ### 2.3 数据构建：输入可复现，条件图可追溯
 
@@ -230,7 +230,7 @@ rl = {
 }
 ```
 
-T2VA 中，`latents_clean` 是 video rows 与 audio rows 的拼接结果，`latent_meta` 负责在训练端指导拆分。FL2VA 中，这一合同还携带条件帧的分段信息与 frame_indices：actor 读取这些元数据后固定 condition rows，仅在非条件视频 rows 和 audio rows 上计算 DiffusionNFT 目标。
+T2VA 中，`latents_clean` 是视频与音频 latent 拼接后的结果，`latent_meta` 负责在训练端指导拆分。FL2VA 中，这一合同还携带条件帧的分段信息与 frame_indices：actor 读取这些元数据后固定条件帧对应的 latent，仅在非条件的视频与音频 latent 上计算 DiffusionNFT 目标。
 
 第二处，启动脚本中的核心参数：
 
@@ -280,7 +280,7 @@ Actor 动态需要与 reward 同时观察，尤其是梯度范数（grad norm）
 
 FL2VA run 的目的首先是验证条件帧链路。8-GPU、FSDP2 actor、TP=4 的端到端 run 中，恢复 checkpoint 后的 validation core reward mean 为 0.41（CLAP 0.16、ImageBind 0.25）；随后 3+ 个训练 steps 的 reward mean 从 0.41 升至 0.51，grad norm 维持在 0.06–0.12。验证生成中，首帧身份保持、prompt 场景与 107 帧时间一致性均完成了人工检查。
 
-这里需要划清边界：这是一项**集成验证**，证明 FL2VA 的数据、条件 rows、reward、actor 和 LoRA refresh 可以共同工作；它不是一个覆盖多数据集的条件生成性能 benchmark。
+这里需要划清边界：这是一项**集成验证**，证明 FL2VA 的数据、条件帧、reward、actor 和 LoRA refresh 可以共同工作；它不是一个覆盖多数据集的条件生成性能 benchmark。
 
 ### 4.5 视频对比：Base Model vs. DiffusionNFT
 
@@ -452,7 +452,7 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 回到开头的问题：给 H3 这样的联合音视频模型做 RL 后训练，最难的是确认每一环都跑对了。本次工作事实上回答了三个问题：
 
 1. **RL 训练信号从哪里来？** DiffusionNFT（*Online Diffusion Reinforcement with Forward Process*）将联合音视频生成的偏好优化，转化为基于最终 clean latent 与 reward probability 的前向过程约束，避免在 rollout 端复现整条去噪轨迹。
-2. **FL2VA 如何纳入同一套训练主干？** 通过首/尾帧条件协议固定 condition rows，只对生成的视频与音频 rows 计算 DiffusionNFT 目标；T2VA 和 FL2VA 因而可共享 reward、actor 与 LoRA 同步基础设施。
+2. **FL2VA 如何纳入同一套训练主干？** 通过首/尾帧条件协议固定条件帧对应的 latent，只对生成的视频与音频 latent 计算 DiffusionNFT 目标；T2VA 和 FL2VA 因而可共享 reward、actor 与 LoRA 同步基础设施。
 3. **接入时哪些错误最危险？** 不是 crash，而是不 crash 的静默错误——timestep 约定反向、LoRA 注册成功却命中 0 层、audio 在链路中段悄悄丢失。
 4. **如何确认训练方向正确？** train / eval reward 之外，将 CLAP、ImageBind 子 reward 拆开单独观察，配合固定样本对比，警惕 reward hacking。
 
