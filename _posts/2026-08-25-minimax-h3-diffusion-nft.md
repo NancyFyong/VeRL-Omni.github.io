@@ -40,7 +40,7 @@ H3 的 DiT 主干还有几处与通用约定不同的设计：CFG-Free（推理�
 
 ### 1.2 DiffusionNFT：将最终结果转化为偏好更新
 
-DiffusionNFT 的论文全称是 **DiffusionNFT: Online Diffusion Reinforcement with Forward Process**。它是一种面向 diffusion / flow-matching 模型的在线 RL 方法，不在反向采样链上估计 policy gradient，而是把 reward 信号折入前向扩散过程中的监督式 flow-matching 目标。**rollout 端只保留最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 `reward_prob`，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
+DiffusionNFT 的论文全称是 **DiffusionNFT: Online Diffusion Reinforcement with Forward Process**。它是一种面向 diffusion / flow-matching 模型的在线 RL 方法，不在反向采样链上估计 policy gradient，而是把 reward 信号折入前向扩散过程中的监督式 flow-matching 目标。**rollout 端只保留最终生成的 clean latent、prompt embedding 与训练 timestep；训练端重新执行一次前向加噪，将 reward 转换为 reward probability，使高 reward 样本更接近正向目标，低 reward 样本受到反向约束。**
 
 第一阶段优先接入 DiffusionNFT，是因为 H3 上线时最需要验证三件基础事实：
 
@@ -54,7 +54,7 @@ DiffusionNFT 无需在 rollout 端记录每一步 transition 的 log-prob，链�
 
 ![MiniMax-H3 联合音视频生成与 DiffusionNFT 在线训练闭环]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/pipeline-generation.png' | relative_url }})
 
-图中展示的是系统分层与主数据流。实现上有两项 recipe 语义需要以正文和启动脚本为准：当前 DiffusionNFT 默认使用**全局标准差 reward 归一化**；`default` 到 `old` 的更新使用 `delayed_linear_to_0_999`、每 2 个 optimizer steps 刷新一次，而不是无条件的硬拷贝。完整的校正项已写入下方实验配置和[统一流程图绘制 Prompt]({{ '/prompts/minimax-h3-diffusionnft-unified-pipeline/' | relative_url }})。
+图中展示的是系统分层与主数据流。实现上有两项 recipe 语义需要以正文和启动脚本为准：当前 DiffusionNFT 默认使用**全局标准差的 reward 归一化**；rollout policy 的更新不是无条件硬拷贝，而是按一条延迟线性衰减的调度、每两个训练步刷新一次。对应的启动参数写在下方实验配置和[统一流程图绘制 Prompt]({{ '/prompts/minimax-h3-diffusionnft-unified-pipeline/' | relative_url }})里。
 
 ## 二、实验设计：先证明链路，再讨论收益
 
@@ -84,7 +84,7 @@ FL2VA rollout 使用 vLLM-Omni 的官方首/尾帧协议。**条件图像对应�
 
 ### 2.3 数据构建：输入可复现，条件图可追溯
 
-T2VA 的数据合同是 prompt-only parquet。转换器读取 `train.txt` / `test.txt`（每行一个 prompt），或 `train.jsonl` / `test.jsonl`（字段名可为 `prompt`、`text` 或 `caption`），写出 `train.parquet` 与 `test.parquet`：
+T2VA 的数据合同是 prompt-only parquet。转换器接受两种输入：每行一个 prompt 的纯文本文件，或每条记录带 prompt 字段的 JSONL；输出训练集与测试集两份 parquet：
 
 ```Bash
 python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2va_data.py \
@@ -92,7 +92,7 @@ python3 examples/diffusionnft_trainer/minimax_h3/prepare_t2va_data.py \
   --output_dir /path/to/h3_t2va_data
 ```
 
-FL2VA 使用 DanceGRPO 发布的 ConsisID prompt 列表构造条件图数据。该列表包含 27,815 条英文视频描述；每条 prompt 使用 `seed + index` 生成一张 FLUX.1-dev 参考图，再由同一 index 配对 prompt 和图像。这样做的目的不是给训练增加一层复杂性，而是保证样本中断恢复、训练测试划分和条件帧都可复现。
+FL2VA 使用 DanceGRPO 发布的 ConsisID prompt 列表构造条件图数据。该列表包含 27,815 条英文视频描述；每条 prompt 用固定的 seed 加 index 生成一张 FLUX.1-dev 参考图，再由同一 index 配对 prompt 和图像。这样做的目的不是给训练增加一层复杂性，而是保证样本中断恢复、训练测试划分和条件帧都可复现。
 
 ```Bash
 # 1. 固定 seed 生成 FLUX.1-dev 首帧；已存在的图片会被跳过
@@ -127,7 +127,7 @@ Reward 采用 `MultiVisualRewardManager` 的 weighted sum，由两项组成：
 
 只用其中一项都会给模型留下明显的优化空隙：只看 CLAP，画面不受约束；只看 ImageBind，模型可能生成音画一致但与文本无关的内容。**两项联合使用并不等于完整评估生成质量，它只覆盖当前训练最需要守住的文本-音频与音频-视频关系。**
 
-reward 在 DiffusionNFT 中会先被归一化并映射为 `reward_prob`。当前 VeRL-Omni 默认采用全局 reward 标准差归一化，而不是严格的单 prompt group normalization；图示和日志中应避免将两者混为一谈。
+reward 在 DiffusionNFT 中会先被归一化并映射为 reward probability。当前 VeRL-Omni 默认采用全局 reward 标准差归一化，而不是严格的单 prompt group normalization；图示和日志中应避免将两者混为一谈。
 
 ### 2.5 可复现训练配置
 
@@ -142,15 +142,15 @@ reward 在 DiffusionNFT 中会先被归一化并映射为 `reward_prob`。当前
 | 帧数 | 121 | `NUM_FRAMES=96`，由 pipeline 对齐至 `17n+5` | 24 FPS 下满足 H3 时长约束 |
 | rollout / validation steps | 10 / 40 | 10 / 40 | 2–4 steps 仅适合接口 smoke test |
 | LoRA | rank 64, alpha 128 | rank 64, alpha 128 | 显式指定可传输 target modules |
-| old-policy 更新 | `delayed_linear_to_0_999`，每 2 个 optimizer steps | 同左 | `default` 训练 adapter 按 schedule 刷新 `old` rollout adapter |
-| reward | CLAP + ImageBind audio-video | CLAP + ImageBind audio-video | weighted sum；`reward.num_workers=1` 避免多 worker 占满 cuda:0 |
+| Old policy 更新 | 延迟线性衰减，每 2 个训练步刷新 | 同左 | 训练 adapter 按调度刷新 rollout adapter，而非无条件硬拷贝 |
+| Reward | CLAP + ImageBind audio-video | CLAP + ImageBind audio-video | 加权求和；reward worker 数设为 1，避免多进程占满首张卡 |
 
 ### 2.6 评估协议：曲线、样本与系统合同要同时成立
 
 训练过程记录四类信息：
 
-- **优化统计量**：loss、grad norm、`reward_prob`、reference regularization；
-- **reward 分解**：CLAP、ImageBind 与 weighted reward；
+- **优化统计量**：loss、梯度范数（grad norm）、reward probability、reference regularization；
+- **Reward 分解**：CLAP、ImageBind 与加权后的 combined reward；
 - **固定样本对比**：同一 prompt、同一 seed、同一推理配置下，对比 base model 与更新后策略；
 - **系统合同检查**：audio 是否以 32 kHz 到达 CLAP / ImageBind，导出的 mp4 是否带 AAC 音轨，LoRA 是否命中 rollout 中实际执行的层。
 
@@ -161,7 +161,7 @@ FL2VA 还需要检查条件帧保持情况：首帧身份是否保留、prompt �
 H3 能够较为顺利地接入 VeRL-Omni，得益于仓库中几个核心模块的解耦设计：
 
 - **vLLM-Omni 负责生成。** 保留 H3 原生 denoise loop，rollout 仍沿用模型自身的生成逻辑，同时将训练所需的 clean latent、prompt embedding、timestep 与 latent metadata 一并返回。这样做的好处是训练侧无需重新复刻 H3 的采样过程，避免训推不一致。
-- **VeRL-Omni 负责训练编排。** rollout 返回的样本交给 reward manager，取得 CLAP / ImageBind 分数后，由 DiffusionNFT 将 group reward 转换为 `reward_prob`；actor 训练完成后，LoRA 权重同步回 old rollout policy。
+- **VeRL-Omni 负责训练编排。** rollout 返回的样本交给 reward manager，取得 CLAP / ImageBind 分数后，由 DiffusionNFT 将 group reward 转换为 reward probability；actor 训练完成后，LoRA 权重同步回 old rollout policy。
 - **H3 adapter 负责模型专属约定。** 包括 packed latent 中 video 与 audio 段的划分；timestep 从 sigma 到 H3 DiT 格式的转换；velocity 符号如何转回通用 flow-matching loss；Diffusers 的 LoRA 命名如何映射到 vLLM-Omni 的 fused DiT。
 
 **这套划分的价值在于：通用训练循环无需知道 H3 的每一处细节，H3 的特殊逻辑也不散落在 trainer、reward、rollout 各处。** 模型的特殊性收敛在 pipeline adapter 中，reward manager 负责多 reward，vLLM-Omni 负责高吞吐 rollout，VeRL-Omni 负责训练与同步。
@@ -214,7 +214,7 @@ MODEL_PATH=/path/to/MiniMax-H3 DATA_DIR=/path/to/h3_fl2va_first_last \
 bash examples/diffusionnft_trainer/minimax_h3/run_minimax_h3_fl2va_lora.sh
 ```
 
-FL2VA 训练采样使用 288x448，验证使用 576x928；采样边长必须是 32 的倍数，否则 H3 pipeline 会静默向下取整。vLLM-Omni 的视频时长约束为 4–15 秒、24 FPS，launcher 的 `NUM_FRAMES=96` 会被对齐到合法的 `17n+5` 边界。训练 rollout 默认 10 个 diffusion steps，validation 使用 40 个；2–4 steps 仅适合验证数据与接口契约，不能作为训练质量判断。
+FL2VA 训练采样使用 288x448，验证使用 576x928；采样边长必须是 32 的倍数，否则 H3 pipeline 会静默向下取整。vLLM-Omni 的视频时长约束为 4–15 秒、24 FPS，launcher 的 `NUM_FRAMES=96` 会被对齐到合法的 `17n+5` 边界。训练 rollout 默认 10 个扩散步，validation 使用 40 个；2–4 步仅适合验证数据与接口契约，不能作为训练质量判断。
 
 与 T2VA 一样，FL2VA 使用 rank-64 LoRA、CLAP + ImageBind audio-video 多 reward；验证时除了查看 reward，还需检查首帧身份是否保持、prompt 场景是否成立，以及 107 帧内的时间一致性。
 
@@ -230,7 +230,7 @@ rl = {
 }
 ```
 
-T2VA 中，`latents_clean` 是 video rows 与 audio rows 的拼接结果，`latent_meta` 负责在训练端指导拆分。FL2VA 中，这一合同还携带条件帧的分段信息与 `frame_indices`：actor 读取这些元数据后固定 condition rows，仅在非条件视频 rows 和 audio rows 上计算 DiffusionNFT 目标。
+T2VA 中，`latents_clean` 是 video rows 与 audio rows 的拼接结果，`latent_meta` 负责在训练端指导拆分。FL2VA 中，这一合同还携带条件帧的分段信息与 frame_indices：actor 读取这些元数据后固定 condition rows，仅在非条件视频 rows 和 audio rows 上计算 DiffusionNFT 目标。
 
 第二处，启动脚本中的核心参数：
 
@@ -250,18 +250,17 @@ actor_rollout_ref.model.target_modules="['to_q','to_k','to_v','to_out.0','ff.net
 ```
 
 **最后一行至关重要：H3 不能直接使用 `all-linear` 作为 target modules。** 并非所有训练端 LoRA 都能同步到 rollout 端（例如 fused QKV 就必须显式映射）。adapter 会提前校验 target modules，配置错误时直接 fail closed，避免静默跑飞。
-
 ## 四、结果：从曲线回到生成样本
 
 下面的曲线来自 T2VA 在线训练 run。它们首先回答的是“优化信号和系统路径是否正常”，而不是“模型已经在所有任务上优于 base model”。FL2VA 的结果单独作为条件帧链路的集成验证报告。
 
 ### 4.1 Train Reward：信号是否能够持续传入 actor
 
-训练端 `critic/rewards/mean` 从约 0.27 稳步上升至 0.4 以上，说明在当前 prompt 分布下，CLAP + ImageBind 的联合信号可以形成可学习的组内偏好。这个指标只能说明 reward model 偏好的方向被优化，不能单独解释为画面美学或长程一致性提升。
+训练端的平均 reward 从约 0.27 稳步上升至 0.4 以上，说明在当前 prompt 分布下，CLAP + ImageBind 的联合信号可以形成可学习的组内偏好。这个指标只能说明 reward model 偏好的方向被优化，不能单独解释为画面美学或长程一致性提升。
 
 ![Train reward 曲线]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/train-reward.png' | relative_url }})
 
-actor 动态需要与 reward 同时观察。特别是 `grad_norm`、`reward_prob` 和 reference regularization：如果 reward 上升而 grad norm 持续异常、`reward_prob` 饱和或 reference 约束突然失效，曲线仍可能是在错误目标上收敛。
+Actor 动态需要与 reward 同时观察，尤其是梯度范数（grad norm）、reward probability 和 reference regularization：如果 reward 在上升，但梯度范数持续异常、reward probability 饱和，或参考正则突然失效，曲线仍可能是在错误目标上收敛。
 
 ![Actor 训练动态]({{ '/assets/figures/2026-08-25-minimax-h3-diffusion-nft/actor-training-dynamics.png' | relative_url }})
 
@@ -452,7 +451,7 @@ T2VA 只约束文本与音视频的语义关系，FL2VA 还要求模型服从给
 
 回到开头的问题：给 H3 这样的联合音视频模型做 RL 后训练，最难的是确认每一环都跑对了。本次工作事实上回答了三个问题：
 
-1. **RL 训练信号从哪里来？** DiffusionNFT（*Online Diffusion Reinforcement with Forward Process*）将联合音视频生成的偏好优化，转化为基于最终 clean latent 与 `reward_prob` 的前向过程约束，避免在 rollout 端复现整条去噪轨迹。
+1. **RL 训练信号从哪里来？** DiffusionNFT（*Online Diffusion Reinforcement with Forward Process*）将联合音视频生成的偏好优化，转化为基于最终 clean latent 与 reward probability 的前向过程约束，避免在 rollout 端复现整条去噪轨迹。
 2. **FL2VA 如何纳入同一套训练主干？** 通过首/尾帧条件协议固定 condition rows，只对生成的视频与音频 rows 计算 DiffusionNFT 目标；T2VA 和 FL2VA 因而可共享 reward、actor 与 LoRA 同步基础设施。
 3. **接入时哪些错误最危险？** 不是 crash，而是不 crash 的静默错误——timestep 约定反向、LoRA 注册成功却命中 0 层、audio 在链路中段悄悄丢失。
 4. **如何确认训练方向正确？** train / eval reward 之外，将 CLAP、ImageBind 子 reward 拆开单独观察，配合固定样本对比，警惕 reward hacking。
