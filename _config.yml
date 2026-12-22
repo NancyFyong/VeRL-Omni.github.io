@@ -31,8 +31,7 @@ minima:
       url: "https://github.com/verl-project/vllm-omni"
 
 # Only show these top-level pages in the header
-header_pages:
-  - index.md
+header_pages: []
 
 # Show post summaries on the home page
 show_excerpts: true

@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VeRL-Omni 技术文档与周会归档</title>
+  <meta name="description" content="集中归档 VeRL-Omni 的多模态 RL 训练实践、代码质量改造与每周周会记录。" />
+  <script>
+    (function () {
+      var key = "verl-omni-theme";
+      try {
+        var saved = localStorage.getItem(key);
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+          return;
+        }
+      } catch (e) {}
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", prefersDark ? "dark" : "light");
+    })();
+  </script>
+  <style>
+    :root,
+    :root[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #dde3ec;
+      --brand: #1e40af;
+      --brand-soft: #eff6ff;
+      --teal: #0f766e;
+      --teal-soft: #f0fdfa;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --crimson: #b91c1c;
+      --crimson-soft: #fef2f2;
+      --code-bg: #f1f5f9;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #1c232d;
+      --ink: #e6edf3;
+      --muted: #9ca3af;
+      --subtle: #8b949e;
+      --border: #2d3542;
+      --brand: #60a5fa;
+      --brand-soft: #13233a;
+      --teal: #2dd4bf;
+      --teal-soft: #0f2926;
+      --amber: #fbbf24;
+      --amber-soft: #2a200e;
+      --crimson: #fb7185;
+      --crimson-soft: #2c1219;
+      --code-bg: #212833;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--brand);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 60px;
+      padding-block: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+    }
+
+    .brand-sub {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--subtle);
+      letter-spacing: 0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+
+    .nav-link {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .nav-link:hover {
+      color: var(--ink);
+    }
+
+    .theme-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 5px 11px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    /* Main */
+    main {
+      padding: 36px 0 64px;
+    }
+
+    .intro {
+      margin-bottom: 24px;
+    }
+
+    .intro h1 {
+      margin: 0 0 8px 0;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+    }
+
+    .intro p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 680px;
+      font-size: 15px;
+    }
+
+    /* Category & Filter Bar */
+    .controls {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .controls-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tab-btn:hover {
+      background: var(--surface-subtle);
+      color: var(--ink);
+    }
+
+    .tab-btn.active {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    .tab-count {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--subtle);
+      line-height: 1.65;
+    }
+
+    .tab-btn.active .tab-count {
+      background: var(--surface);
+      color: var(--brand);
+    }
+
+    .search-box {
+      flex: 1 1 240px;
+      max-width: 320px;
+      min-width: 180px;
+    }
+
+    .search-input {
+      width: 100%;
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 7px 11px;
+      font: inherit;
+      font-size: 13.5px;
+    }
+
+    .search-input::placeholder {
+      color: var(--subtle);
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--brand);
+      background: var(--surface);
+    }
+
+    .tag-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .tag-row-label {
+      font-size: 12px;
+      color: var(--subtle);
+      margin-right: 4px;
+    }
+
+    .tag-pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--muted);
+      padding: 2px 9px;
+      border-radius: 999px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .tag-pill:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    .tag-pill.active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+    }
+
+    .clear-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--subtle);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+      margin-left: auto;
+    }
+
+    .clear-btn:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+
+    /* Archive Ledger */
+    .archive-group {
+      margin-bottom: 28px;
+    }
+
+    .group-heading {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--subtle);
+      margin: 0 0 10px 0;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ledger {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .entry {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: 16px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      align-items: start;
+    }
+
+    .entry:last-child {
+      border-bottom: none;
+    }
+
+    .entry-date {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--subtle);
+      padding-top: 2px;
+      white-space: nowrap;
+    }
+
+    .entry-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.6;
+      border: 1px solid transparent;
+    }
+
+    .badge-weekly {
+      background: var(--brand-soft);
+      color: var(--brand);
+      border-color: color-mix(in srgb, var(--brand) 28%, transparent);
+    }
+
+    .badge-engineering {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: color-mix(in srgb, var(--teal) 28%, transparent);
+    }
+
+    .badge-practice {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: color-mix(in srgb, var(--amber) 28%, transparent);
+    }
+
+    .entry-title {
+      margin: 0 0 6px 0;
+      font-size: 17px;
+      font-weight: 650;
+      line-height: 1.4;
+    }
+
+    .entry-title a {
+      color: var(--ink);
+    }
+
+    .entry-title a:hover {
+      color: var(--brand);
+      text-decoration: none;
+    }
+
+    .entry-summary {
+      margin: 0 0 10px 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.62;
+    }
+
+    .entry-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .entry-tag {
+      font-size: 11.5px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .entry-tag:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    .entry-note {
+      font-size: 11.5px;
+      color: var(--subtle);
+      margin-left: auto;
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .empty-state button {
+      margin-top: 10px;
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 5px 12px;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .empty-state button:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      color: var(--subtle);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .site-footer code {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: var(--code-bg);
+      color: var(--ink);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 680px) {
+      .container { padding: 0 16px; }
+      main { padding: 24px 0 48px; }
+      .intro h1 { font-size: 22px; }
+      .search-box { max-width: none; width: 100%; }
+      .entry {
+        grid-template-columns: 1fr;
+        gap: 6px;
+        padding: 16px;
+      }
+      .entry-date { padding-top: 0; font-size: 12px; }
+      .entry-note { margin-left: 0; width: 100%; margin-top: 2px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html">
+        <span>VeRL-Omni</span>
+        <span class="brand-sub">技术文档与周会归档</span>
+      </a>
+      <div class="header-actions">
+        <a class="nav-link" href="https://github.com/verl-project/verl-omni" target="_blank" rel="noopener">verl-project/verl-omni</a>
+        <a class="nav-link" href="https://github.com/verl-project/vllm-omni" target="_blank" rel="noopener">verl-project/vllm-omni</a>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="切换浅色或深色主题">切换浅色/深色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="intro">
+      <h1>VeRL-Omni 文档与周会归档</h1>
+      <p>集中归档 VeRL-Omni 的多模态 RL 训练实践、代码质量改造与每周周会记录。</p>
+    </section>
+
+    <section class="controls" aria-label="分类与筛选">
+      <div class="controls-top">
+        <div class="tabs" id="category-tabs" role="tablist" aria-label="内容分类"></div>
+        <div class="search-box">
+          <input
+            class="search-input"
+            id="search-input"
+            type="search"
+            placeholder="搜标题、PR 号、规则号或关键词…"
+            aria-label="搜索归档内容"
+          />
+        </div>
+      </div>
+      <div class="tag-row" id="tag-row" aria-label="标签筛选"></div>
+    </section>
+
+    <section id="archive-root" aria-live="polite"></section>
+
+    <noscript>
+      <div class="archive-group">
+        <h2 class="group-heading"><span>全部归档</span></h2>
+        <div class="ledger">
+          <article class="entry">
+            <div class="entry-date">2026.12.22</div>
+            <div>
+              <h3 class="entry-title"><a href="./weekly/2026-12-22-module-globals.html">2026.12.22 周会：清理全仓全局变量旧账 &amp; 上线 CI 增量检查</a></h3>
+              <p class="entry-summary">翻完仓里全部 353 个 Python 文件：PR #1060 先把 60 个文件里会搞崩事件循环、漏内存、串模型默认参数的全局变量和废常量清干净；Part 2 在 check_pr_lint.py 里加上“不管老账、只拦新错”的自动检查（VO020–VO023 + PLW0603）。</p>
+            </div>
+          </article>
+          <article class="entry">
+            <div class="entry-date">2026.08.25</div>
+            <div>
+              <h3 class="entry-title"><a href="./2026/08/25/minimax-h3-diffusion-nft.html">MiniMax-H3 音视频生成 RL 后训练：基于 VeRL-Omni 的开源实践</a></h3>
+              <p class="entry-summary">在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练闭环：链路验证、踩坑记录与快速上手指南。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </noscript>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        周会独立页面放在 <code>weekly/YYYY-MM-DD-*.html</code>，Jekyll 长文博客放在 <code>_posts/YYYY-MM-DD-*.md</code>；新增后登记到本页顶部 <code>ENTRIES</code> 数组即可自动归类。
+      </div>
+      <div>
+        <a href="./feed.xml">RSS Feed</a> · <a href="https://nancyfyong.github.io/VeRL-Omni.github.io/" target="_blank" rel="noopener">GitHub Pages</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var THEME_KEY = "verl-omni-theme";
+      var CATEGORIES = [
+        { id: "all", label: "全部" },
+        { id: "weekly", label: "周会汇报", badgeClass: "badge-weekly" },
+        { id: "engineering", label: "工程与 CI", badgeClass: "badge-engineering" },
+        { id: "practice", label: "训练实践", badgeClass: "badge-practice" }
+      ];
+
+      // 新增周会 HTML 或 Jekyll 博文时，往这里追加一条记录即可自动按年月分组和分类统计。
+      var ENTRIES = [
+        {
+          id: "2026-12-22-module-globals",
+          date: "2026.12.22",
+          group: "2026 年 12 月",
+          title: "2026.12.22 周会：清理全仓全局变量旧账 & 上线 CI 增量检查",
+          href: "./weekly/2026-12-22-module-globals.html",
+          jekyllBuilt: false,
+          categories: ["weekly", "engineering"],
+          summary: "翻完仓里全部 353 个 Python 文件：PR #1060 先把 60 个文件里会搞崩事件循环、漏内存、串模型默认参数的全局变量和废常量清干净；Part 2 在 check_pr_lint.py 里加上“不管老账、只拦新错”的自动检查（VO020–VO023 + PLW0603）。",
+          tags: ["2026.12.22 周会", "PR #1060", "check_pr_lint", "VO020–VO023"]
+        },
+        {
+          id: "2026-08-25-minimax-h3-diffusion-nft",
+          date: "2026.08.25",
+          group: "2026 年 08 月",
+          title: "MiniMax-H3 音视频生成 RL 后训练：基于 VeRL-Omni 的开源实践",
+          href: "./2026/08/25/minimax-h3-diffusion-nft.html",
+          onlineHref: "https://nancyfyong.github.io/VeRL-Omni.github.io/2026/08/25/minimax-h3-diffusion-nft.html",
+          jekyllBuilt: true,
+          categories: ["practice"],
+          summary: "在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练闭环：链路验证、踩坑记录与快速上手指南。",
+          tags: ["MiniMax-H3", "DiffusionNFT", "multimodal", "RLHF"]
+        }
+      ];
+
+      var CATEGORY_MAP = {};
+      CATEGORIES.forEach(function (c) { CATEGORY_MAP[c.id] = c; });
+
+      var state = {
+        category: "all",
+        tag: "",
+        query: ""
+      };
+
+      function syncThemeButton() {
+        var btn = document.getElementById("theme-toggle");
+        var current = document.documentElement.getAttribute("data-theme") || "light";
+        btn.textContent = current === "dark" ? "切到浅色" : "切到深色";
+      }
+
+      document.getElementById("theme-toggle").addEventListener("click", function () {
+        var current = document.documentElement.getAttribute("data-theme") || "light";
+        var next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+        syncThemeButton();
+      });
+      syncThemeButton();
+
+      function readCategoryFromHash() {
+        var h = (window.location.hash || "").replace(/^#/, "").trim();
+        if (CATEGORY_MAP[h]) {
+          state.category = h;
+        }
+      }
+
+      function resolveHref(entry) {
+        if (entry.jekyllBuilt && window.location.protocol === "file:" && entry.onlineHref) {
+          return entry.onlineHref;
+        }
+        return entry.href;
+      }
+
+      function escapeHtml(text) {
+        return String(text)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function matchesFilters(entry) {
+        if (state.category !== "all" && entry.categories.indexOf(state.category) === -1) {
+          return false;
+        }
+        if (state.tag && entry.tags.indexOf(state.tag) === -1) {
+          return false;
+        }
+        if (state.query) {
+          var hay = [
+            entry.date,
+            entry.title,
+            entry.summary,
+            entry.tags.join(" "),
+            entry.categories.map(function (cid) { return CATEGORY_MAP[cid].label; }).join(" ")
+          ].join(" ").toLowerCase();
+          if (hay.indexOf(state.query.toLowerCase()) === -1) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function renderTabs() {
+        var root = document.getElementById("category-tabs");
+        root.innerHTML = "";
+        CATEGORIES.forEach(function (cat) {
+          var count = cat.id === "all"
+            ? ENTRIES.length
+            : ENTRIES.filter(function (e) { return e.categories.indexOf(cat.id) !== -1; }).length;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tab-btn" + (state.category === cat.id ? " active" : "");
+          btn.setAttribute("role", "tab");
+          btn.setAttribute("aria-selected", state.category === cat.id ? "true" : "false");
+          btn.innerHTML = escapeHtml(cat.label) + '<span class="tab-count">' + count + "</span>";
+          btn.addEventListener("click", function () {
+            state.category = cat.id;
+            try {
+              history.replaceState(null, "", cat.id === "all" ? "#all" : "#" + cat.id);
+            } catch (e) {
+              window.location.hash = cat.id;
+            }
+            render();
+          });
+          root.appendChild(btn);
+        });
+      }
+
+      function renderTags() {
+        var root = document.getElementById("tag-row");
+        root.innerHTML = "";
+        var label = document.createElement("span");
+        label.className = "tag-row-label";
+        label.textContent = "标签筛选：";
+        root.appendChild(label);
+
+        var seen = {};
+        var tags = [];
+        ENTRIES.forEach(function (entry) {
+          if (state.category !== "all" && entry.categories.indexOf(state.category) === -1) {
+            return;
+          }
+          entry.tags.forEach(function (t) {
+            if (!seen[t]) {
+              seen[t] = true;
+              tags.push(t);
+            }
+          });
+        });
+
+        tags.forEach(function (t) {
+          var pill = document.createElement("button");
+          pill.type = "button";
+          pill.className = "tag-pill" + (state.tag === t ? " active" : "");
+          pill.textContent = t;
+          pill.addEventListener("click", function () {
+            state.tag = state.tag === t ? "" : t;
+            render();
+          });
+          root.appendChild(pill);
+        });
+
+        if (state.tag || state.query || state.category !== "all") {
+          var clear = document.createElement("button");
+          clear.type = "button";
+          clear.className = "clear-btn";
+          clear.textContent = "清空筛选";
+          clear.addEventListener("click", function () {
+            state.category = "all";
+            state.tag = "";
+            state.query = "";
+            document.getElementById("search-input").value = "";
+            try { history.replaceState(null, "", "#all"); } catch (e) {}
+            render();
+          });
+          root.appendChild(clear);
+        }
+      }
+
+      function renderEntries() {
+        var root = document.getElementById("archive-root");
+        var filtered = ENTRIES.filter(matchesFilters);
+        if (filtered.length === 0) {
+          root.innerHTML =
+            '<div class="empty-state">' +
+              "<div>没有匹配到相关文档，换个关键词或清空筛选试试。</div>" +
+              '<button type="button" id="empty-reset">显示全部文档</button>' +
+            "</div>";
+          document.getElementById("empty-reset").addEventListener("click", function () {
+            state.category = "all";
+            state.tag = "";
+            state.query = "";
+            document.getElementById("search-input").value = "";
+            try { history.replaceState(null, "", "#all"); } catch (e) {}
+            render();
+          });
+          return;
+        }
+
+        var groups = [];
+        var groupMap = {};
+        filtered.forEach(function (entry) {
+          if (!groupMap[entry.group]) {
+            groupMap[entry.group] = { name: entry.group, items: [] };
+            groups.push(groupMap[entry.group]);
+          }
+          groupMap[entry.group].items.push(entry);
+        });
+
+        root.innerHTML = "";
+        groups.forEach(function (g) {
+          var section = document.createElement("section");
+          section.className = "archive-group";
+
+          var heading = document.createElement("h2");
+          heading.className = "group-heading";
+          heading.innerHTML = "<span>" + escapeHtml(g.name) + '</span><span class="mono">' + g.items.length + " 篇</span>";
+          section.appendChild(heading);
+
+          var ledger = document.createElement("div");
+          ledger.className = "ledger";
+
+          g.items.forEach(function (entry) {
+            var article = document.createElement("article");
+            article.className = "entry";
+
+            var badgesHtml = entry.categories.map(function (cid) {
+              var c = CATEGORY_MAP[cid];
+              return '<span class="badge ' + c.badgeClass + '">' + escapeHtml(c.label) + "</span>";
+            }).join("");
+
+            var href = resolveHref(entry);
+            var isExternalOnline = entry.jekyllBuilt && window.location.protocol === "file:";
+            var targetAttr = isExternalOnline ? ' target="_blank" rel="noopener"' : "";
+            var noteHtml = isExternalOnline ? '<span class="entry-note">本地打开时跳线上 Jekyll 页面</span>' : "";
+
+            article.innerHTML =
+              '<div class="entry-date">' + escapeHtml(entry.date) + "</div>" +
+              "<div>" +
+                '<div class="entry-badges">' + badgesHtml + "</div>" +
+                '<h3 class="entry-title"><a href="' + escapeHtml(href) + '"' + targetAttr + ">" + escapeHtml(entry.title) + "</a></h3>" +
+                '<p class="entry-summary">' + escapeHtml(entry.summary) + "</p>" +
+                '<div class="entry-meta"></div>' +
+              "</div>";
+
+            var meta = article.querySelector(".entry-meta");
+            entry.tags.forEach(function (t) {
+              var tagBtn = document.createElement("button");
+              tagBtn.type = "button";
+              tagBtn.className = "entry-tag";
+              tagBtn.textContent = t;
+              tagBtn.addEventListener("click", function () {
+                state.tag = state.tag === t ? "" : t;
+                render();
+              });
+              meta.appendChild(tagBtn);
+            });
+            if (noteHtml) {
+              meta.insertAdjacentHTML("beforeend", noteHtml);
+            }
+
+            ledger.appendChild(article);
+          });
+
+          section.appendChild(ledger);
+          root.appendChild(section);
+        });
+      }
+
+      function render() {
+        renderTabs();
+        renderTags();
+        renderEntries();
+      }
+
+      document.getElementById("search-input").addEventListener("input", function (ev) {
+        state.query = ev.target.value.trim();
+        renderEntries();
+      });
+
+      window.addEventListener("hashchange", function () {
+        readCategoryFromHash();
+        render();
+      });
+
+      readCategoryFromHash();
+      render();
+    })();
+  </script>
+</body>
+</html>
