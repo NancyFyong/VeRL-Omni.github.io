@@ -2,14 +2,307 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="refresh" content="0; url=../index.html#weekly" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>周会汇报目录 | VeRL-Omni</title>
+  <title>Weekly 周会 | VeRL-Omni</title>
+  <meta name="description" content="VeRL-Omni 周会记录列表。" />
   <script>
-    location.replace("../index.html#weekly");
+    (function () {
+      var key = "verl-omni-theme";
+      try {
+        var saved = localStorage.getItem(key);
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+          return;
+        }
+      } catch (e) {}
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", prefersDark ? "dark" : "light");
+    })();
   </script>
+  <style>
+    :root,
+    :root[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --ink: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --border: #dde3ec;
+      --brand: #1e40af;
+      --brand-soft: #eff6ff;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-subtle: #1c232d;
+      --ink: #e6edf3;
+      --muted: #9ca3af;
+      --subtle: #8b949e;
+      --border: #2d3542;
+      --brand: #60a5fa;
+      --brand-soft: #13233a;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--brand);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 58px;
+      padding-block: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand:hover { text-decoration: none; }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+    }
+
+    .nav-link {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .nav-link.active {
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    .theme-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 5px 11px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    main {
+      padding: 36px 0 64px;
+    }
+
+    .page-head {
+      margin-bottom: 24px;
+    }
+
+    .page-head h1 {
+      margin: 0 0 8px 0;
+      font-size: 25px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .page-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    .list-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .item {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: 16px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      align-items: start;
+    }
+
+    .item:last-child {
+      border-bottom: none;
+    }
+
+    .item-date {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--subtle);
+      padding-top: 2px;
+      white-space: nowrap;
+    }
+
+    .item-title {
+      margin: 0 0 6px 0;
+      font-size: 16.5px;
+      font-weight: 650;
+      line-height: 1.4;
+    }
+
+    .item-title a {
+      color: var(--ink);
+    }
+
+    .item-title a:hover {
+      color: var(--brand);
+      text-decoration: none;
+    }
+
+    .item-desc {
+      margin: 0 0 8px 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.62;
+    }
+
+    .item-tags {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      padding: 1px 8px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--border);
+      padding: 22px 0 40px;
+      color: var(--subtle);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 680px) {
+      .container { padding: 0 16px; }
+      .item { grid-template-columns: 1fr; gap: 6px; padding: 16px; }
+    }
+  </style>
 </head>
 <body>
-  <p>正在跳转到周会汇报目录：<a href="../index.html#weekly">前往 VeRL-Omni 周会汇报目录</a></p>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../index.html">VeRL-Omni</a>
+      <nav class="header-nav" aria-label="主导航">
+        <a class="nav-link" href="../index.html">首页</a>
+        <a class="nav-link active" href="./index.html">Weekly 周会</a>
+        <a class="nav-link" href="https://github.com/verl-project/verl-omni" target="_blank" rel="noopener">verl-omni</a>
+        <a class="nav-link" href="https://github.com/verl-project/vllm-omni" target="_blank" rel="noopener">vllm-omni</a>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="切换浅色或深色主题">切换深色</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <h1>Weekly 周会记录</h1>
+      <p>按时间倒序整理每周同步的工程议题与进展。</p>
+    </div>
+
+    <section class="list-card">
+      <article class="item">
+        <div class="item-date mono">2026.12.22</div>
+        <div>
+          <h2 class="item-title"><a href="./2026-12-22-module-globals.html">清理模块级全局变量和增量 CI 检查</a></h2>
+          <p class="item-desc">排查了 verl_omni 下 353 个 Python 文件。PR #1060 改掉了 60 个文件里的可变全局状态、死常量和单作用域常量；Part 2 准备把增量检查（VO020–VO023 和 PLW0603）接到 check_pr_lint.py 里。</p>
+          <div class="item-tags">
+            <span class="tag">PR #1060</span>
+            <span class="tag">check_pr_lint</span>
+            <span class="tag">VO020–VO023</span>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="container site-footer">
+    <div>VeRL-Omni · Weekly</div>
+    <div><a href="../index.html">← 返回首页</a></div>
+  </footer>
+
+  <script>
+    (function () {
+      var THEME_KEY = "verl-omni-theme";
+      function syncThemeButton() {
+        var btn = document.getElementById("theme-toggle");
+        var current = document.documentElement.getAttribute("data-theme") || "light";
+        btn.textContent = current === "dark" ? "浅色" : "深色";
+      }
+      document.getElementById("theme-toggle").addEventListener("click", function () {
+        var current = document.documentElement.getAttribute("data-theme") || "light";
+        var next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+        syncThemeButton();
+      });
+      syncThemeButton();
+    })();
+  </script>
 </body>
 </html>

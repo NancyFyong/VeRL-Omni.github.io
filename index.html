@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VeRL-Omni 技术文档与周会归档</title>
-  <meta name="description" content="集中归档 VeRL-Omni 的多模态 RL 训练实践、代码质量改造与每周周会记录。" />
+  <title>VeRL-Omni Notes</title>
+  <meta name="description" content="VeRL-Omni 的训练实践、工程记录和周会同步。" />
   <script>
     (function () {
       var key = "verl-omni-theme";
@@ -35,8 +35,6 @@
       --teal-soft: #f0fdfa;
       --amber: #b45309;
       --amber-soft: #fffbeb;
-      --crimson: #b91c1c;
-      --crimson-soft: #fef2f2;
       --code-bg: #f1f5f9;
     }
 
@@ -54,8 +52,6 @@
       --teal-soft: #0f2926;
       --amber: #fbbf24;
       --amber-soft: #2a200e;
-      --crimson: #fb7185;
-      --crimson-soft: #2c1219;
       --code-bg: #212833;
     }
 
@@ -92,7 +88,7 @@
     }
 
     .container {
-      max-width: 1040px;
+      max-width: 980px;
       margin: 0 auto;
       padding: 0 24px;
     }
@@ -111,7 +107,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      min-height: 60px;
+      min-height: 58px;
       padding-block: 10px;
       flex-wrap: wrap;
     }
@@ -130,19 +126,12 @@
       text-decoration: none;
     }
 
-    .brand-sub {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--subtle);
-      letter-spacing: 0;
-    }
-
-    .header-actions {
+    .header-nav {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 16px;
       flex-wrap: wrap;
-      font-size: 13px;
+      font-size: 13.5px;
     }
 
     .nav-link {
@@ -150,8 +139,19 @@
       font-weight: 500;
     }
 
-    .nav-link:hover {
+    .nav-link:hover,
+    .nav-link.active {
       color: var(--ink);
+      text-decoration: none;
+    }
+
+    .nav-link.weekly-link {
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    .nav-link.weekly-link:hover {
+      text-decoration: underline;
     }
 
     .theme-btn {
@@ -179,12 +179,12 @@
     }
 
     .intro {
-      margin-bottom: 24px;
+      margin-bottom: 22px;
     }
 
     .intro h1 {
       margin: 0 0 8px 0;
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.3;
@@ -193,8 +193,49 @@
     .intro p {
       margin: 0;
       color: var(--muted);
-      max-width: 680px;
       font-size: 15px;
+    }
+
+    /* Quick Weekly Entry Bar */
+    .weekly-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--brand);
+      border-radius: 9px;
+      padding: 13px 16px;
+      margin-bottom: 22px;
+      font-size: 14px;
+    }
+
+    .weekly-banner-main {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+      color: var(--ink);
+    }
+
+    .weekly-label {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 1px 8px;
+      border-radius: 5px;
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .weekly-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13.5px;
+      font-weight: 500;
+      white-space: nowrap;
     }
 
     /* Category & Filter Bar */
@@ -202,11 +243,11 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 14px 16px;
-      margin-bottom: 28px;
+      padding: 12px 16px;
+      margin-bottom: 26px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .controls-top {
@@ -268,9 +309,9 @@
     }
 
     .search-box {
-      flex: 1 1 240px;
-      max-width: 320px;
-      min-width: 180px;
+      flex: 1 1 220px;
+      max-width: 300px;
+      min-width: 170px;
     }
 
     .search-input {
@@ -280,7 +321,7 @@
       background: var(--bg);
       color: var(--ink);
       border-radius: 7px;
-      padding: 7px 11px;
+      padding: 6px 11px;
       font: inherit;
       font-size: 13.5px;
     }
@@ -350,13 +391,13 @@
       text-decoration: underline;
     }
 
-    /* Archive Ledger */
+    /* Archive List */
     .archive-group {
-      margin-bottom: 28px;
+      margin-bottom: 26px;
     }
 
     .group-heading {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 600;
       color: var(--subtle);
       margin: 0 0 10px 0;
@@ -376,7 +417,7 @@
 
     .entry {
       display: grid;
-      grid-template-columns: 112px minmax(0, 1fr);
+      grid-template-columns: 108px minmax(0, 1fr);
       gap: 16px;
       padding: 18px 20px;
       border-bottom: 1px solid var(--border);
@@ -416,24 +457,24 @@
     .badge-weekly {
       background: var(--brand-soft);
       color: var(--brand);
-      border-color: color-mix(in srgb, var(--brand) 28%, transparent);
+      border-color: color-mix(in srgb, var(--brand) 25%, transparent);
     }
 
     .badge-engineering {
       background: var(--teal-soft);
       color: var(--teal);
-      border-color: color-mix(in srgb, var(--teal) 28%, transparent);
+      border-color: color-mix(in srgb, var(--teal) 25%, transparent);
     }
 
     .badge-practice {
       background: var(--amber-soft);
       color: var(--amber);
-      border-color: color-mix(in srgb, var(--amber) 28%, transparent);
+      border-color: color-mix(in srgb, var(--amber) 25%, transparent);
     }
 
     .entry-title {
       margin: 0 0 6px 0;
-      font-size: 17px;
+      font-size: 16.5px;
       font-weight: 650;
       line-height: 1.4;
     }
@@ -486,7 +527,7 @@
       background: var(--surface);
       border: 1px dashed var(--border);
       border-radius: 10px;
-      padding: 36px 20px;
+      padding: 32px 20px;
       text-align: center;
       color: var(--muted);
       font-size: 14px;
@@ -513,26 +554,16 @@
     /* Footer */
     .site-footer {
       border-top: 1px solid var(--border);
-      padding: 24px 0 40px;
+      padding: 22px 0 40px;
       color: var(--subtle);
       font-size: 13px;
-      line-height: 1.65;
     }
 
     .footer-inner {
       display: flex;
       justify-content: space-between;
-      gap: 20px;
+      gap: 16px;
       flex-wrap: wrap;
-    }
-
-    .site-footer code {
-      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-      background: var(--code-bg);
-      color: var(--ink);
-      padding: 1px 5px;
-      border-radius: 4px;
     }
 
     @media (max-width: 680px) {
@@ -553,22 +584,31 @@
 <body>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="./index.html">
-        <span>VeRL-Omni</span>
-        <span class="brand-sub">技术文档与周会归档</span>
-      </a>
-      <div class="header-actions">
-        <a class="nav-link" href="https://github.com/verl-project/verl-omni" target="_blank" rel="noopener">verl-project/verl-omni</a>
-        <a class="nav-link" href="https://github.com/verl-project/vllm-omni" target="_blank" rel="noopener">verl-project/vllm-omni</a>
-        <button class="theme-btn" id="theme-toggle" type="button" aria-label="切换浅色或深色主题">切换浅色/深色</button>
-      </div>
+      <a class="brand" href="./index.html">VeRL-Omni</a>
+      <nav class="header-nav" aria-label="主导航">
+        <a class="nav-link active" href="./index.html">首页</a>
+        <a class="nav-link weekly-link" href="./weekly/">Weekly 周会</a>
+        <a class="nav-link" href="https://github.com/verl-project/verl-omni" target="_blank" rel="noopener">verl-omni</a>
+        <a class="nav-link" href="https://github.com/verl-project/vllm-omni" target="_blank" rel="noopener">vllm-omni</a>
+        <button class="theme-btn" id="theme-toggle" type="button" aria-label="切换浅色或深色主题">切换深色</button>
+      </nav>
     </div>
   </header>
 
   <main class="container">
     <section class="intro">
-      <h1>VeRL-Omni 文档与周会归档</h1>
-      <p>集中归档 VeRL-Omni 的多模态 RL 训练实践、代码质量改造与每周周会记录。</p>
+      <h1>VeRL-Omni 技术博客与周会</h1>
+      <p>记录 VeRL-Omni 的多模态 RL 训练实践、工程改动和周会同步。</p>
+    </section>
+
+    <section class="weekly-banner" aria-label="周会快捷入口">
+      <div class="weekly-banner-main">
+        <span class="weekly-label">Weekly</span>
+        <span>最新一期：<a href="./weekly/2026-12-22-module-globals.html">2026.12.22 模块全局变量清理与 CI 检查</a></span>
+      </div>
+      <div class="weekly-banner-actions">
+        <a href="./weekly/">查看全部周会 →</a>
+      </div>
     </section>
 
     <section class="controls" aria-label="分类与筛选">
@@ -579,8 +619,8 @@
             class="search-input"
             id="search-input"
             type="search"
-            placeholder="搜标题、PR 号、规则号或关键词…"
-            aria-label="搜索归档内容"
+            placeholder="搜索标题、PR 号或关键词…"
+            aria-label="搜索内容"
           />
         </div>
       </div>
@@ -591,20 +631,20 @@
 
     <noscript>
       <div class="archive-group">
-        <h2 class="group-heading"><span>全部归档</span></h2>
+        <h2 class="group-heading"><span>全部内容</span></h2>
         <div class="ledger">
           <article class="entry">
             <div class="entry-date">2026.12.22</div>
             <div>
-              <h3 class="entry-title"><a href="./weekly/2026-12-22-module-globals.html">2026.12.22 周会：清理全仓全局变量旧账 &amp; 上线 CI 增量检查</a></h3>
-              <p class="entry-summary">翻完仓里全部 353 个 Python 文件：PR #1060 先把 60 个文件里会搞崩事件循环、漏内存、串模型默认参数的全局变量和废常量清干净；Part 2 在 check_pr_lint.py 里加上“不管老账、只拦新错”的自动检查（VO020–VO023 + PLW0603）。</p>
+              <h3 class="entry-title"><a href="./weekly/2026-12-22-module-globals.html">2026.12.22 周会：清理模块级全局变量和增量 CI 检查</a></h3>
+              <p class="entry-summary">排查了 verl_omni 下 353 个 Python 文件。PR #1060 改掉了 60 个文件里的可变全局状态、死常量和单作用域常量；Part 2 准备把对应的增量检查（VO020–VO023 和 PLW0603）接到 check_pr_lint.py 里。</p>
             </div>
           </article>
           <article class="entry">
             <div class="entry-date">2026.08.25</div>
             <div>
               <h3 class="entry-title"><a href="./2026/08/25/minimax-h3-diffusion-nft.html">MiniMax-H3 音视频生成 RL 后训练：基于 VeRL-Omni 的开源实践</a></h3>
-              <p class="entry-summary">在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练闭环：链路验证、踩坑记录与快速上手指南。</p>
+              <p class="entry-summary">在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练，记录链路验证和踩坑细节。</p>
             </div>
           </article>
         </div>
@@ -614,11 +654,11 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
+      <div>VeRL-Omni</div>
       <div>
-        周会独立页面放在 <code>weekly/YYYY-MM-DD-*.html</code>，Jekyll 长文博客放在 <code>_posts/YYYY-MM-DD-*.md</code>；新增后登记到本页顶部 <code>ENTRIES</code> 数组即可自动归类。
-      </div>
-      <div>
-        <a href="./feed.xml">RSS Feed</a> · <a href="https://nancyfyong.github.io/VeRL-Omni.github.io/" target="_blank" rel="noopener">GitHub Pages</a>
+        <a href="./weekly/">Weekly 周会</a> ·
+        <a href="./feed.xml">RSS</a> ·
+        <a href="https://github.com/verl-project/verl-omni" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </footer>
@@ -628,23 +668,22 @@
       var THEME_KEY = "verl-omni-theme";
       var CATEGORIES = [
         { id: "all", label: "全部" },
-        { id: "weekly", label: "周会汇报", badgeClass: "badge-weekly" },
+        { id: "weekly", label: "周会", badgeClass: "badge-weekly" },
         { id: "engineering", label: "工程与 CI", badgeClass: "badge-engineering" },
         { id: "practice", label: "训练实践", badgeClass: "badge-practice" }
       ];
 
-      // 新增周会 HTML 或 Jekyll 博文时，往这里追加一条记录即可自动按年月分组和分类统计。
       var ENTRIES = [
         {
           id: "2026-12-22-module-globals",
           date: "2026.12.22",
           group: "2026 年 12 月",
-          title: "2026.12.22 周会：清理全仓全局变量旧账 & 上线 CI 增量检查",
+          title: "2026.12.22 周会：清理模块级全局变量和增量 CI 检查",
           href: "./weekly/2026-12-22-module-globals.html",
           jekyllBuilt: false,
           categories: ["weekly", "engineering"],
-          summary: "翻完仓里全部 353 个 Python 文件：PR #1060 先把 60 个文件里会搞崩事件循环、漏内存、串模型默认参数的全局变量和废常量清干净；Part 2 在 check_pr_lint.py 里加上“不管老账、只拦新错”的自动检查（VO020–VO023 + PLW0603）。",
-          tags: ["2026.12.22 周会", "PR #1060", "check_pr_lint", "VO020–VO023"]
+          summary: "排查了 verl_omni 下 353 个 Python 文件。PR #1060 改掉了 60 个文件里的可变全局状态、死常量和单作用域常量；Part 2 准备把对应的增量检查（VO020–VO023 和 PLW0603）接到 check_pr_lint.py 里。",
+          tags: ["周会", "PR #1060", "check_pr_lint", "VO020–VO023"]
         },
         {
           id: "2026-08-25-minimax-h3-diffusion-nft",
@@ -655,7 +694,7 @@
           onlineHref: "https://nancyfyong.github.io/VeRL-Omni.github.io/2026/08/25/minimax-h3-diffusion-nft.html",
           jekyllBuilt: true,
           categories: ["practice"],
-          summary: "在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练闭环：链路验证、踩坑记录与快速上手指南。",
+          summary: "在 VeRL-Omni 中基于 DiffusionNFT 跑通 MiniMax-H3 的 T2VA 与 FL2VA 在线 RL 训练，记录链路验证和踩坑细节。",
           tags: ["MiniMax-H3", "DiffusionNFT", "multimodal", "RLHF"]
         }
       ];
@@ -672,7 +711,7 @@
       function syncThemeButton() {
         var btn = document.getElementById("theme-toggle");
         var current = document.documentElement.getAttribute("data-theme") || "light";
-        btn.textContent = current === "dark" ? "切到浅色" : "切到深色";
+        btn.textContent = current === "dark" ? "浅色" : "深色";
       }
 
       document.getElementById("theme-toggle").addEventListener("click", function () {
@@ -759,7 +798,7 @@
         root.innerHTML = "";
         var label = document.createElement("span");
         label.className = "tag-row-label";
-        label.textContent = "标签筛选：";
+        label.textContent = "标签：";
         root.appendChild(label);
 
         var seen = {};
@@ -792,7 +831,7 @@
           var clear = document.createElement("button");
           clear.type = "button";
           clear.className = "clear-btn";
-          clear.textContent = "清空筛选";
+          clear.textContent = "重置";
           clear.addEventListener("click", function () {
             state.category = "all";
             state.tag = "";
@@ -811,8 +850,8 @@
         if (filtered.length === 0) {
           root.innerHTML =
             '<div class="empty-state">' +
-              "<div>没有匹配到相关文档，换个关键词或清空筛选试试。</div>" +
-              '<button type="button" id="empty-reset">显示全部文档</button>' +
+              "<div>没有匹配的内容。</div>" +
+              '<button type="button" id="empty-reset">查看全部</button>' +
             "</div>";
           document.getElementById("empty-reset").addEventListener("click", function () {
             state.category = "all";
@@ -860,7 +899,7 @@
             var href = resolveHref(entry);
             var isExternalOnline = entry.jekyllBuilt && window.location.protocol === "file:";
             var targetAttr = isExternalOnline ? ' target="_blank" rel="noopener"' : "";
-            var noteHtml = isExternalOnline ? '<span class="entry-note">本地打开时跳线上 Jekyll 页面</span>' : "";
+            var noteHtml = isExternalOnline ? '<span class="entry-note">本地打开时跳转线上页面</span>' : "";
 
             article.innerHTML =
               '<div class="entry-date">' + escapeHtml(entry.date) + "</div>" +
